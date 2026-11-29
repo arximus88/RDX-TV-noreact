@@ -252,6 +252,7 @@ export default defineConfig({
     minify: "esbuild",
     ...(isClassicFileTarget
       ? {
+          cssCodeSplit: false,
           rollupOptions: {
             output: {
               format: "iife",
