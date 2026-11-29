@@ -83,7 +83,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
                 {title}
                 {badge && (
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-950 text-rose-200 border border-rose-500/40 ml-2">
                     {badge}
                   </span>
                 )}
@@ -128,7 +128,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
           <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white flex items-center gap-2">
             {title}
             {badge && (
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
+              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-rose-950 text-rose-200 border border-rose-500/40 ml-2">
                 {badge}
               </span>
             )}
