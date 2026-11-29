@@ -226,7 +226,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             data-tv-focusable
             data-tv-autofocus
             onClick={() => onPlay(currentMedia)}
-            className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-gradient-to-r from-rose-700 via-rose-600 to-rose-500 hover:from-rose-600 hover:to-rose-400 text-white font-bold text-sm shadow-xl shadow-rose-900/40 hover:shadow-rose-900/60 active:scale-95 focus:outline-none focus:ring-4 focus:ring-white/80 focus:scale-105 transition-all cursor-pointer"
+            className="flex items-center gap-2.5 px-6 py-3 rounded-2xl bg-rose-600 bg-gradient-to-r from-rose-700 via-rose-600 to-rose-500 hover:bg-rose-500 text-white font-bold text-sm shadow-xl shadow-rose-900/40 active:scale-95 focus:outline-none focus:ring-4 focus:ring-white/80 focus:scale-105 transition-all cursor-pointer mr-3"
           >
             <Play className="w-5 h-5 fill-current" />
             <span>Дивитися зараз</span>

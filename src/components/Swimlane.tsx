@@ -101,11 +101,11 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
 
         {/* 7 skeleton cards */}
         <div
-          className="flex gap-4 overflow-x-hidden px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-1"
+          className="flex overflow-x-hidden px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-1"
           style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
         >
           {Array.from({ length: 7 }).map((_, idx) => (
-            <div key={idx} className="w-40 sm:w-44 md:w-48 flex-shrink-0 space-y-2.5">
+            <div key={idx} className="w-40 sm:w-44 md:w-48 flex-shrink-0 mr-4 last:mr-0 space-y-2.5">
               <div className="aspect-[2/3] w-full rounded-2xl bg-zinc-900/80 border border-white/5 overflow-hidden relative animate-pulse bg-gradient-to-tr from-zinc-900 via-zinc-800/60 to-zinc-900" />
               <div className="h-3.5 w-3/4 rounded-md bg-zinc-800/80 animate-pulse" />
               <div className="h-2.5 w-1/2 rounded-md bg-zinc-900/80 animate-pulse" />
@@ -167,20 +167,20 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
           <div className="absolute right-0 top-0 bottom-4 w-12 sm:w-20 z-20 pointer-events-none bg-gradient-to-l from-[var(--bg-base,#000000)] via-[var(--bg-base,#000000)]/70 to-transparent transition-opacity duration-200" />
         )}
 
-        {/* Carousel Track */}
+        {/* Carousel Track (explicit mr-4 instead of flex gap for Chrome <84 Android TV WebView compatibility) */}
         <div
           ref={scrollRef}
           data-tv-row={title}
           onWheel={handleWheel}
-          className="flex gap-4 overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-2 no-scrollbar scroll-smooth"
+          className="flex overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-2 no-scrollbar scroll-smooth"
           style={{
             scrollbarWidth: "none",
             msOverflowStyle: "none",
           }}
         >
-          <div ref={startSentinelRef} className="w-px h-1 shrink-0 -mr-4 pointer-events-none opacity-0" aria-hidden="true" />
+          <div ref={startSentinelRef} className="w-px h-1 shrink-0 pointer-events-none opacity-0" aria-hidden="true" />
           {items.map((card) => (
-            <div key={card.id || card.url} className="w-40 sm:w-44 md:w-48 flex-shrink-0">
+            <div key={card.id || card.url} className="w-40 sm:w-44 md:w-48 flex-shrink-0 mr-4 last:mr-0">
               <MediaCard
                 card={card}
                 onSelect={onSelectCard}
@@ -188,7 +188,7 @@ export const Swimlane: React.FC<SwimlaneProps> = React.memo(({
               />
             </div>
           ))}
-          <div ref={endSentinelRef} className="w-px h-1 shrink-0 -ml-4 pointer-events-none opacity-0" aria-hidden="true" />
+          <div ref={endSentinelRef} className="w-px h-1 shrink-0 pointer-events-none opacity-0" aria-hidden="true" />
         </div>
       </div>
     </div>

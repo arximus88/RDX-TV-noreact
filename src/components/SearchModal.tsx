@@ -150,19 +150,42 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     }
   }, [isOpen]);
 
+  const dismissKeyboardAndFocusResults = () => {
+    if (query.trim().length >= 2) {
+      saveToHistory(query);
+    }
+    inputRef.current?.blur();
+    setShowTvKeyboard(false);
+    window.setTimeout(() => {
+      const firstResult = document.querySelector<HTMLElement>(
+        '[data-tv-scope="modal"] [data-search-result="true"] [data-tv-focusable], [data-tv-scope="modal"] .grid [data-tv-focusable]'
+      );
+      if (firstResult) {
+        firstResult.focus({ preventScroll: true });
+        firstResult.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      } else {
+        focusFirstInScope();
+      }
+    }, 60);
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
       onClose();
       return;
     }
-    if (e.key === "Enter" && query.trim().length >= 2) {
-      saveToHistory(query);
-    }
-    // Samsung Tizen IME Done (65376) / Cancel (65385)
-    if (e.keyCode === 65376 || e.keyCode === 65385) {
+    // Android TV soft keyboard GO / Search / Enter (13 / 66) & Samsung Tizen IME Done (65376) / Cancel (65385)
+    if (
+      e.key === "Enter" ||
+      e.key === "Go" ||
+      e.key === "Search" ||
+      e.keyCode === 13 ||
+      e.keyCode === 66 ||
+      e.keyCode === 65376 ||
+      e.keyCode === 65385
+    ) {
       e.preventDefault();
-      inputRef.current?.blur();
-      focusFirstInScope();
+      dismissKeyboardAndFocusResults();
     }
   };
 
@@ -181,11 +204,18 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         data-tv-row="search-header"
         className="sticky top-0 z-20 w-full bg-[var(--bg-base,#000000)]/90 border-b border-white/10 px-[clamp(1.5rem,5vw,5rem)] py-6 flex items-center justify-between gap-6 backdrop-blur-md transition-colors duration-250"
       >
-        <div className="flex items-center gap-4 flex-1 min-w-0">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            dismissKeyboardAndFocusResults();
+          }}
+          className="flex items-center gap-4 flex-1 min-w-0"
+        >
           <Search className="w-6 h-6 text-rose-500 flex-shrink-0" />
           <input
             ref={inputRef}
-            type="text"
+            type="search"
+            enterKeyHint="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -194,7 +224,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
             placeholder="Введіть назву фільму або серіалу..."
             className="w-full bg-transparent text-xl sm:text-2xl font-bold text-white placeholder-zinc-500 rounded-xl px-2 py-1 focus:outline-none focus:ring-4 focus:ring-rose-500"
           />
-        </div>
+        </form>
 
         <div className="flex items-center gap-3 flex-shrink-0">
           {loading && <Loader2 className="w-5 h-5 text-rose-500 animate-spin" />}

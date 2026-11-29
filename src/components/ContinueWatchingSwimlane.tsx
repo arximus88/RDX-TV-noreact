@@ -94,28 +94,29 @@ export const ContinueWatchingSwimlane: React.FC<ContinueWatchingSwimlaneProps> =
           <div className="absolute right-0 top-0 bottom-4 w-12 sm:w-20 z-20 pointer-events-none bg-gradient-to-l from-[var(--bg-base,#000000)] via-[var(--bg-base,#000000)]/70 to-transparent transition-opacity duration-200" />
         )}
 
-        {/* Horizontal Carousel Track */}
+        {/* Horizontal Carousel Track (explicit mr-4 for Chrome <84 Android TV WebView compatibility) */}
         <div
           ref={scrollRef}
           data-tv-row="continue-watching"
           onWheel={handleWheel}
-          className="flex gap-4 overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-2 no-scrollbar scroll-smooth"
+          className="flex overflow-x-auto px-[clamp(1.25rem,4vw,4rem)] pb-4 pt-2 no-scrollbar scroll-smooth"
           style={{
             scrollbarWidth: "none",
             msOverflowStyle: "none",
           }}
         >
-          <div ref={startSentinelRef} className="w-px h-1 shrink-0 -mr-4 pointer-events-none opacity-0" aria-hidden="true" />
+          <div ref={startSentinelRef} className="w-px h-1 shrink-0 pointer-events-none opacity-0" aria-hidden="true" />
           {items.map((item) => (
-            <ContinueWatchingCard
-              key={item.media_id}
-              item={item}
-              onResume={onResume}
-              onRemove={onRemove}
-              onOpenDetails={onOpenDetails}
-            />
+            <div key={item.media_id} className="flex-shrink-0 mr-4 last:mr-0">
+              <ContinueWatchingCard
+                item={item}
+                onResume={onResume}
+                onRemove={onRemove}
+                onOpenDetails={onOpenDetails}
+              />
+            </div>
           ))}
-          <div ref={endSentinelRef} className="w-px h-1 shrink-0 -ml-4 pointer-events-none opacity-0" aria-hidden="true" />
+          <div ref={endSentinelRef} className="w-px h-1 shrink-0 pointer-events-none opacity-0" aria-hidden="true" />
         </div>
       </div>
     </div>
