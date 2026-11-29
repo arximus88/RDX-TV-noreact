@@ -196,9 +196,31 @@ function rdxDevProxyPlugin(): Plugin {
   };
 }
 
+const isClassicFileTarget = process.env.RDX_CLASSIC_IIFE === "1";
+
+/**
+ * Samsung Tizen (.wgt) and LG webOS (.ipk) load index.html over `file://`,
+ * where Chromium blocks `<script type="module" crossorigin>` due to CORS (`Origin: null`).
+ * For classic TV targets, emit a single IIFE script with `<script defer>` and no `crossorigin`.
+ */
+function classicTvHtmlPlugin(): Plugin {
+  return {
+    name: "rdx-classic-tv-html",
+    apply: "build",
+    enforce: "post",
+    transformIndexHtml(html) {
+      if (!isClassicFileTarget) return html;
+      return html
+        .replace(/<script\s+type="module"\s+crossorigin\s+/g, "<script defer ")
+        .replace(/<script\s+type="module"\s+/g, "<script defer ")
+        .replace(/\s+crossorigin(?=[>\s])/g, "");
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), rdxDevProxyPlugin()],
+  plugins: [react(), rdxDevProxyPlugin(), classicTvHtmlPlugin()],
   resolve: {
     alias: {
       react: "preact/compat",
@@ -228,6 +250,18 @@ export default defineConfig({
     target: "chrome70",
     cssTarget: "chrome70",
     minify: "esbuild",
+    ...(isClassicFileTarget
+      ? {
+          rollupOptions: {
+            output: {
+              format: "iife",
+              inlineDynamicImports: true,
+              entryFileNames: "assets/rdx-tv.js",
+              assetFileNames: "assets/[name].[ext]",
+            },
+          },
+        }
+      : {}),
   },
   clearScreen: false,
   server: {
