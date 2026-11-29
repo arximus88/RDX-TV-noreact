@@ -246,6 +246,14 @@
   filter: none !important;
 }
 
+/* Transparent WebView surface when native Android ExoPlayer or Samsung AVPlay renders video underneath */
+html.rdx-external-video,
+html.rdx-external-video body,
+html.rdx-external-video #root {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 /* OLED Care: softens pure #FFFFFF UI text (~82% luminance) & harsh glows to eliminate OLED halation/fringing
    and reduce static UI burn-in while keeping posters (<img>) and video (<video>) at 100% brightness */
 html[data-oled-care="on"] {

@@ -74,8 +74,8 @@ export default function App() {
     }
   });
 
-  // Global TV D-Pad Spatial Navigation (disabled when VideoPlayer owns remote keys)
-  useTvNavigation(Boolean(activePlayerDetails));
+  // Global TV D-Pad Spatial Navigation (stays active inside VideoPlayer OSD/drawers via data-tv-scope="modal")
+  useTvNavigation(false);
   const [playerMode, setPlayerMode] = useState<PlayerMode>("full");
   const [activeTranslatorId, setActiveTranslatorId] = useState<string | undefined>();
   const [activeSeason, setActiveSeason] = useState<number | undefined>();
@@ -537,7 +537,11 @@ export default function App() {
   }, [refreshContinueWatching]);
 
   return (
-    <div className="h-screen overflow-hidden bg-[var(--bg-base,#000000)] text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white">
+    <div
+      className={`h-screen overflow-hidden text-white flex flex-col font-sans selection:bg-rose-500/30 selection:text-white ${
+        activePlayerDetails ? "bg-transparent" : "bg-[var(--bg-base,#000000)]"
+      }`}
+    >
       {/* Top Android TV Navigation Bar */}
       {!isBackgroundHidden && (
         <TopBar
@@ -827,10 +831,10 @@ export default function App() {
         )}
       </main>
 
-      {/* Media Details Modal */}
+      {/* Media Details Modal (hidden while VideoPlayer is active so it never overlaps native video or steals Back) */}
       <MediaDetailsModal
         media={selectedMediaForDetails}
-        isOpen={isDetailsOpen}
+        isOpen={isDetailsOpen && !activePlayerDetails}
         onClose={() => setIsDetailsOpen(false)}
         onPlay={handleStartPlayback}
         isBookmarked={isCurrentBookmarked}
@@ -840,14 +844,14 @@ export default function App() {
 
       {/* Spotlight Search Modal */}
       <SearchModal
-        isOpen={isSearchOpen}
+        isOpen={isSearchOpen && !activePlayerDetails}
         onClose={() => setIsSearchOpen(false)}
         onSelectMedia={handleOpenDetails}
       />
 
       {/* Mirror Manager & Network Settings Modal */}
       <MirrorModal
-        isOpen={isMirrorModalOpen}
+        isOpen={isMirrorModalOpen && !activePlayerDetails}
         onClose={() => setIsMirrorModalOpen(false)}
         onMirrorChanged={(newMirror) => {
           setSettings((prev) => (prev ? { ...prev, active_mirror: newMirror } : null));

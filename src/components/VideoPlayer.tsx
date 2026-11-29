@@ -33,6 +33,7 @@ import { api } from "../services/api";
 import { platform, type AspectMode, type PlayerAdapter } from "../platform";
 import { cn } from "../lib/utils";
 import { playBackSound, playButtonClickSound } from "../services/sound";
+import { focusFirstInScope, useTvBack } from "../hooks/useTvNavigation";
 
 export type PlayerMode = "full" | "docked" | "os_pip";
 
@@ -313,7 +314,12 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     setIsExternalSurface(adapter.isExternalSurface);
     adapter.attachVideoElement?.(videoRef.current);
 
+    if (adapter.isExternalSurface) {
+      document.documentElement.classList.add("rdx-external-video");
+    }
+
     return () => {
+      document.documentElement.classList.remove("rdx-external-video");
       saveProgressRef.current();
       adapter.destroy();
       adapterRef.current = null;
@@ -531,37 +537,37 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     [onEpisodeChange]
   );
 
-  // TV Remote / Keyboard bindings
+  // Handle hardware TV remote Back button (Android OnBackPressedCallback, Tizen 10009, webOS 461, Escape)
+  const handlePlayerBack = useCallback(() => {
+    playBackSound();
+    if (drawer) {
+      setDrawer(null);
+      window.setTimeout(() => focusFirstInScope(), 30);
+      return;
+    }
+    if (nextCountdown !== null) {
+      setNextCountdown(null);
+      return;
+    }
+    saveProgressRef.current();
+    onClose();
+  }, [drawer, nextCountdown, onClose]);
+
+  useTvBack(true, handlePlayerBack);
+
+  // Move focus cleanly into drawer or player OSD when opened
+  useEffect(() => {
+    const t = window.setTimeout(() => focusFirstInScope(), 40);
+    return () => window.clearTimeout(t);
+  }, [drawer, osdVisible]);
+
+  // TV Remote / Keyboard bindings (playback keys + seek when OSD is hidden)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const key = e.key;
       const code = e.code;
-      const isBack =
-        key === "Escape" ||
-        key === "XF86Back" ||
-        key === "GoBack" ||
-        key === "Backspace" ||
-        e.keyCode === 10009 ||
-        e.keyCode === 461;
 
-      if (isBack) {
-        e.preventDefault();
-        e.stopPropagation();
-        playBackSound();
-        if (drawer) {
-          setDrawer(null);
-          return;
-        }
-        if (nextCountdown !== null) {
-          setNextCountdown(null);
-          return;
-        }
-        saveProgressNow();
-        onClose();
-        return;
-      }
-
-      if (drawer) return; // Let D-pad navigate inside drawer
+      if (drawer) return; // Let useTvNavigation D-pad navigate inside drawer
 
       if (code === "KeyI") {
         e.preventDefault();
@@ -587,15 +593,21 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         if (!osdVisible) {
           e.preventDefault();
           seekBy(e.shiftKey ? -30 : -10);
+        } else {
+          revealOsd();
         }
       } else if (key === "ArrowRight") {
         if (!osdVisible) {
           e.preventDefault();
           seekBy(e.shiftKey ? 30 : 10);
+        } else {
+          revealOsd();
         }
       } else if (key === "ArrowUp" || key === "ArrowDown" || key === "Enter") {
         if (!osdVisible) {
           e.preventDefault();
+          revealOsd();
+        } else if (key === "ArrowUp" || key === "ArrowDown") {
           revealOsd();
         }
       }
@@ -603,7 +615,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [drawer, nextCountdown, osdVisible, togglePlay, seekBy, revealOsd, saveProgressNow, onClose]);
+  }, [drawer, osdVisible, togglePlay, seekBy, revealOsd]);
 
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
   const bufferedPct = duration > 0 ? Math.min(100, (bufferedTime / duration) * 100) : 0;
