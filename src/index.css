@@ -246,6 +246,41 @@
   filter: none !important;
 }
 
+/* Legacy WebView polyfill (Chrome 70-87 on 32-bit Android TV / Tizen):
+   Chrome <84 ignores flexbox `gap-*` and Chrome <88 ignores Tailwind v4 `:where()` in `space-y-*` / `space-x-*`. */
+html.rdx-legacy-css .flex.gap-1 > * + * { margin-left: 0.25rem; }
+html.rdx-legacy-css .flex.gap-1\.5 > * + * { margin-left: 0.375rem; }
+html.rdx-legacy-css .flex.gap-2 > * + * { margin-left: 0.5rem; }
+html.rdx-legacy-css .flex.gap-2\.5 > * + * { margin-left: 0.625rem; }
+html.rdx-legacy-css .flex.gap-3 > * + * { margin-left: 0.75rem; }
+html.rdx-legacy-css .flex.gap-3\.5 > * + * { margin-left: 0.875rem; }
+html.rdx-legacy-css .flex.gap-4 > * + * { margin-left: 1rem; }
+html.rdx-legacy-css .flex.gap-5 > * + * { margin-left: 1.25rem; }
+html.rdx-legacy-css .flex.gap-6 > * + * { margin-left: 1.5rem; }
+
+html.rdx-legacy-css .flex.flex-col.gap-1 > * + * { margin-left: 0; margin-top: 0.25rem; }
+html.rdx-legacy-css .flex.flex-col.gap-1\.5 > * + * { margin-left: 0; margin-top: 0.375rem; }
+html.rdx-legacy-css .flex.flex-col.gap-2 > * + * { margin-left: 0; margin-top: 0.5rem; }
+html.rdx-legacy-css .flex.flex-col.gap-3 > * + * { margin-left: 0; margin-top: 0.75rem; }
+html.rdx-legacy-css .flex.flex-col.gap-4 > * + * { margin-left: 0; margin-top: 1rem; }
+html.rdx-legacy-css .flex.flex-col.gap-5 > * + * { margin-left: 0; margin-top: 1.25rem; }
+html.rdx-legacy-css .flex.flex-col.gap-6 > * + * { margin-left: 0; margin-top: 1.5rem; }
+
+html.rdx-legacy-css .flex.flex-wrap > * { margin-bottom: 0.5rem; }
+
+html.rdx-legacy-css .space-y-1 > * + * { margin-top: 0.25rem; }
+html.rdx-legacy-css .space-y-1\.5 > * + * { margin-top: 0.375rem; }
+html.rdx-legacy-css .space-y-2 > * + * { margin-top: 0.5rem; }
+html.rdx-legacy-css .space-y-2\.5 > * + * { margin-top: 0.625rem; }
+html.rdx-legacy-css .space-y-3 > * + * { margin-top: 0.75rem; }
+html.rdx-legacy-css .space-y-4 > * + * { margin-top: 1rem; }
+html.rdx-legacy-css .space-y-5 > * + * { margin-top: 1.25rem; }
+html.rdx-legacy-css .space-y-6 > * + * { margin-top: 1.5rem; }
+html.rdx-legacy-css .space-y-8 > * + * { margin-top: 2rem; }
+html.rdx-legacy-css .space-x-2 > * + * { margin-left: 0.5rem; }
+html.rdx-legacy-css .space-x-3 > * + * { margin-left: 0.75rem; }
+html.rdx-legacy-css .space-x-4 > * + * { margin-left: 1rem; }
+
 /* Transparent WebView surface when native Android ExoPlayer or Samsung AVPlay renders video underneath */
 html.rdx-external-video,
 html.rdx-external-video body,

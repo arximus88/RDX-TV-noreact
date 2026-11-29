@@ -16,11 +16,15 @@
             document.documentElement.setAttribute("data-oled-care", "on");
           }
           var cm = navigator.userAgent.match(/Chrome\/(\d+)/);
+          var chromeVer = cm ? parseInt(cm[1], 10) : 999;
           var isTvDevice =
             Boolean(window.RDXAndroid) ||
             /Tizen|SMART-TV|Web0S|webOS|NetCast|Android|AFT|BRAVIA|MIBOX/i.test(navigator.userAgent);
-          if (isTvDevice || (cm && parseInt(cm[1], 10) < 90)) {
+          if (isTvDevice || chromeVer < 90) {
             document.documentElement.classList.add("rdx-low-gpu");
+          }
+          if (chromeVer < 88 || /Tizen|SMART-TV|Web0S/i.test(navigator.userAgent)) {
+            document.documentElement.classList.add("rdx-legacy-css");
           }
         } catch(e) {}
       })();
@@ -359,7 +363,7 @@
         100% { opacity: 1; transform: translateX(0) scale(1); }
       }
       .rdx-low-gpu #rdx-splash {
-        transition: opacity 0.25s ease-out;
+        transition: opacity 0.2s ease-out;
       }
       .rdx-low-gpu #rdx-splash.rdx-splash-hide {
         filter: none;
@@ -372,28 +376,25 @@
         display: none !important;
         animation: none !important;
       }
-      .rdx-low-gpu .rdx-boot-logo-wrap {
-        animation: rdxHeroLogoInFlat 0.35s ease-out forwards;
-        box-shadow: none;
-      }
-      .rdx-low-gpu .rdx-tv-antennas {
-        animation: rdxAntennaPop 0.35s ease-out 0.25s forwards;
-      }
-      .rdx-low-gpu .rdx-char {
-        filter: none;
-        animation: rdxCharRevealFlat 0.25s ease-out 0.1s forwards;
-      }
+      /* Zero-jank instant static splash on 1-2GB 32-bit TVs (no CSS animations fighting JS parse/mount) */
+      .rdx-low-gpu .rdx-boot-logo-wrap,
+      .rdx-low-gpu .rdx-tv-antennas,
+      .rdx-low-gpu .rdx-char,
       .rdx-low-gpu .rdx-char-tv {
-        filter: none;
-        animation: rdxTvPopFlat 0.28s ease-out 0.25s forwards;
+        animation: none !important;
+        opacity: 1 !important;
+        transform: none !important;
+        filter: none !important;
+        box-shadow: none !important;
       }
       .rdx-low-gpu .rdx-char-tv-dash,
       .rdx-low-gpu .rdx-char-dot {
-        text-shadow: none;
+        text-shadow: none !important;
       }
       .rdx-low-gpu .rdx-progress-fill {
-        box-shadow: none;
-        animation-duration: 1.1s;
+        animation: none !important;
+        transform: scaleX(1) !important;
+        box-shadow: none !important;
       }
     </style>
   </head>
