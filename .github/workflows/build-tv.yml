@@ -80,6 +80,13 @@ jobs:
           done
           ls -lh artifacts/
 
+      - name: Verify LICENSE is bundled in APK
+        run: |
+          APK=$(find artifacts -name "*arm64*.apk" | head -n 1)
+          if [ -z "$APK" ]; then echo "APK not found"; exit 1; fi
+          unzip -l "$APK" | grep -q "assets/www/LICENSE" || (echo "LICENSE missing from APK"; exit 1)
+          echo "LICENSE present in $APK"
+
       - name: Upload Android TV APKs
         uses: actions/upload-artifact@v4
         with:
