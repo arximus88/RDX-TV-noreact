@@ -97,5 +97,11 @@ ares-package --no-minify dist-webos webos/service -o artifacts/
 
 ---
 
+## 📄 License
+
+**GNU General Public License v3.0 only** (`GPL-3.0-only`). See [`LICENSE`](LICENSE).
+
+---
+
 ## ⚠️ Disclaimer
 **RDX-TV** is an unofficial, open-source third-party client for **HDRezka** developed strictly for educational and personal use. It is not affiliated with or endorsed by HDRezka. This application does **not** host, store, archive, or distribute any copyrighted media files on its own servers — all metadata and video streams are fetched directly from publicly accessible HDRezka mirrors configured by the user.
