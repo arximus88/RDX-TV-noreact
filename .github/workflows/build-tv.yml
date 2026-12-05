@@ -45,6 +45,27 @@ jobs:
           npm ci
           npm run build:android-assets
 
+      - name: Prepare signing keystore
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > /tmp/rdx-tv.keystore
+            echo "RDX_KS=/tmp/rdx-tv.keystore" >> "$GITHUB_ENV"
+            echo "RDX_KS_PASS=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "RDX_KEY_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "RDX_KEY_PASS=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "Using repository signing key (stable OTA signature)."
+          else
+            echo "No signing secret found — generating a throwaway key (OTA across builds will NOT work)."
+            keytool -genkeypair -v -keystore /tmp/rdx-tv.keystore -alias rdxtv \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass rdxtv123 -keypass rdxtv123 \
+              -dname "CN=RDX-TV,O=RDX,C=UA"
+            echo "RDX_KS=/tmp/rdx-tv.keystore" >> "$GITHUB_ENV"
+            echo "RDX_KS_PASS=rdxtv123" >> "$GITHUB_ENV"
+            echo "RDX_KEY_ALIAS=rdxtv" >> "$GITHUB_ENV"
+            echo "RDX_KEY_PASS=rdxtv123" >> "$GITHUB_ENV"
+          fi
+
       - name: Build & Sign Android TV APKs (armeabi-v7a + arm64-v8a)
         run: |
           cd android-tv
@@ -52,11 +73,6 @@ jobs:
           cd ..
 
           mkdir -p artifacts
-          keytool -genkeypair -v -keystore /tmp/rdx-tv.keystore -alias rdxtv \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass rdxtv123 -keypass rdxtv123 \
-            -dname "CN=RDX-TV,O=RDX,C=UA"
-
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -n 1)
 
           for ABI in armeabi-v7a arm64-v8a; do
@@ -71,10 +87,10 @@ jobs:
             OUT_NAME="RDX-TV-android-tv-${OUT_ARCH}.apk"
             "$BUILD_TOOLS/zipalign" -f -p 4 "$APK" "/tmp/rdx-${ABI}-aligned.apk"
             "$BUILD_TOOLS/apksigner" sign \
-              --ks /tmp/rdx-tv.keystore \
-              --ks-pass pass:rdxtv123 \
-              --key-pass pass:rdxtv123 \
-              --ks-key-alias rdxtv \
+              --ks "$RDX_KS" \
+              --ks-pass "pass:$RDX_KS_PASS" \
+              --key-pass "pass:$RDX_KEY_PASS" \
+              --ks-key-alias "$RDX_KEY_ALIAS" \
               --out "artifacts/${OUT_NAME}" \
               "/tmp/rdx-${ABI}-aligned.apk"
           done
