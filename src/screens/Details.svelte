@@ -21,6 +21,8 @@
   let keys = $state<Set<string>>(new Set());
   let translatorId = $state("");
   let season = $state(1);
+  /** Широкий кадр (eneyida `…_w.jpg`) — фон сторінки, а не постер. */
+  let backdropReady = $state(false);
 
   const num = (s: string | undefined, fb = 1) => {
     const n = parseInt(s ?? "", 10);
@@ -41,6 +43,7 @@
       season = p?.season ?? num(res.seasons[0]?.id);
       keys = availableKeys(card.url);
       d = res;
+      selectTranslator(translatorId);
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -56,10 +59,34 @@
     if (!d) return [];
     const inSeason = d.episodes.filter((e) => num(e.seasonId) === season);
     // Якщо про озвучку нічого не відомо (потоки «ліниві»), показуємо весь сезон.
-    const known = [...keys].some((k) => k.startsWith(`${translatorId}|`));
-    if (!known) return inSeason;
+    if (!translatorKnown) return inSeason;
     return inSeason.filter((e) => keys.has(`${translatorId}|${season}|${num(e.episodeId)}`));
   });
+
+  /** Чи знає кеш потоків щось про обрану озвучку (інакше потоки «ліниві» й невідомі). */
+  const translatorKnown = $derived([...keys].some((k) => k.startsWith(`${translatorId}|`)));
+
+  /** Сезони, які має обрана озвучка (або всі, якщо про неї нічого не відомо). */
+  const seasonsForTranslator = $derived.by(() => {
+    if (!d) return [];
+    if (!translatorKnown) return d.seasons;
+    return d.seasons.filter((s) => [...keys].some((k) => k.startsWith(`${translatorId}|${num(s.id)}|`)));
+  });
+
+  function selectTranslator(id: string) {
+    translatorId = id;
+    // Сезон лишаємо, якщо він є в новій озвучці; інакше — перший доступний.
+    const list = seasonsForTranslator;
+    if (list.length && !list.some((s) => num(s.id) === season)) season = num(list[0].id);
+  }
+
+  function onBackdrop(e: Event) {
+    const img = e.currentTarget as HTMLImageElement;
+    backdropReady = img.naturalWidth > img.naturalHeight;
+  }
+
+  const posterSrc = $derived(d ? d.poster || card.poster || d.highResPoster || "" : "");
+  const backdropSrc = $derived(d?.highResPoster && d.highResPoster !== posterSrc ? d.highResPoster : "");
 
   const facts = $derived(d ? d.infoTable.filter(([k, v]) => k && v).slice(0, 6) : []);
 
@@ -78,6 +105,7 @@
         season: isSeries ? season : 1,
         episode: isSeries ? (ep ?? num(episodes[0]?.episodeId)) : 1,
         startSec,
+        meta: { translators: d.translators, seasons: d.seasons, episodes: d.episodes },
       },
     });
   }
@@ -106,9 +134,20 @@
       <Spinner />
     </div>
   {:else}
+    {#if backdropSrc}
+      <img
+        referrerpolicy="no-referrer"
+        class="backdrop"
+        class:ready={backdropReady}
+        src={backdropSrc}
+        alt=""
+        onload={onBackdrop}
+      />
+      <div class="backdrop-scrim"></div>
+    {/if}
     <div class="scroll">
-      <header class="head">
-        <img referrerpolicy="no-referrer" class="poster" src={d.highResPoster || d.poster || card.poster} alt="" />
+      <header class="head" class:on-backdrop={backdropReady}>
+        <img referrerpolicy="no-referrer" class="poster" src={posterSrc} alt="" />
         <div class="info">
           <h1>{d.title}</h1>
           {#if d.origTitle}<p class="orig">{d.origTitle}</p>{/if}
@@ -149,18 +188,18 @@
           <h2><Icon name="languages" size={28} /> Озвучка</h2>
           <div class="chips" data-nav-group>
             {#each d.translators as t (t.id)}
-              <Chip selected={t.id === translatorId} onclick={() => (translatorId = t.id)}>{t.name}</Chip>
+              <Chip selected={t.id === translatorId} onclick={() => selectTranslator(t.id)}>{t.name}</Chip>
             {/each}
           </div>
         </section>
       {/if}
 
       {#if isSeries}
-        {#if d.seasons.length > 1}
+        {#if d.seasons.length > 1 && seasonsForTranslator.length}
           <section class="block">
             <h2>Сезон</h2>
             <div class="chips" data-nav-group>
-              {#each d.seasons as s (s.id)}
+              {#each seasonsForTranslator as s (s.id)}
                 <Chip selected={num(s.id) === season} onclick={() => (season = num(s.id))}>{s.title}</Chip>
               {/each}
             </div>
@@ -198,6 +237,31 @@
     inset: 0;
     z-index: 20;
     background: var(--bg);
+    overflow: hidden;
+  }
+  /* Широкий кадр як фон: без blur (дорого на ТВ) — лише затемнення градієнтами. */
+  .backdrop {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 1440px;
+    height: 810px;
+    object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--dur-slow) var(--ease);
+  }
+  .backdrop.ready {
+    opacity: 0.45;
+  }
+  .backdrop-scrim {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 1440px;
+    height: 810px;
+    background:
+      linear-gradient(90deg, var(--bg) 0%, rgba(11, 13, 18, 0.6) 35%, rgba(11, 13, 18, 0) 70%),
+      linear-gradient(0deg, var(--bg) 0%, rgba(11, 13, 18, 0) 45%);
   }
   .loading {
     display: flex;
@@ -208,15 +272,21 @@
     height: 100%;
   }
   .scroll {
+    position: relative;
     height: 100%;
     overflow-y: auto;
     scroll-behavior: smooth;
+    /* Фокус біля краю не впирається в нього: scrollIntoView враховує scroll-padding. */
+    scroll-padding: var(--s-8) 0 var(--s-9);
   }
   .head {
     display: flex;
     gap: var(--s-7);
     padding: var(--safe-y) var(--safe-x) var(--s-6);
     background: linear-gradient(180deg, var(--accent-soft), rgba(11, 13, 18, 0) 70%);
+  }
+  .head.on-backdrop {
+    background: none;
   }
   .poster {
     flex: none;

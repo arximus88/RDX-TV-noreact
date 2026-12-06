@@ -3,7 +3,7 @@
  * «Назад» знімає верхній оверлей; на вкладці, відмінній від головної, — веде на головну;
  * на головній — вихід після повторного натискання.
  */
-import type { Category, MediaCard } from "./sources/types";
+import type { Category, EpisodeTab, MediaCard, SeasonTab, Translator } from "./sources/types";
 
 export type Tab = "home" | Category | "search" | "bookmarks" | "settings";
 
@@ -18,6 +18,8 @@ export interface PlayRequest {
   season: number;
   episode: number;
   startSec: number;
+  /** Озвучки й серії з деталей — для перемикання прямо в плеєрі. */
+  meta?: { translators: Translator[]; seasons: SeasonTab[]; episodes: EpisodeTab[] };
 }
 
 export type Overlay =

@@ -7,6 +7,7 @@
 import { anitube } from "./anitube";
 import { deduplicateCards, disambiguateTranslatorNames, filterIrrelevantSearchResults, interleaveAndDedupSearchItemsMulti, interleaveMulti } from "./dedup";
 import { eneyida, fetchEneyidaCatalog } from "./eneyida";
+import { cleanInfoTable } from "./scrape-utils";
 import { uafix } from "./uafix";
 import { uakino } from "./uakino";
 import { uaserials } from "./uaserials";
@@ -128,6 +129,7 @@ function merge(base: DetailsResult, alt: DetailsResult): void {
   const weakDesc = !d.description.trim() || isSeo(d.description);
   if (weakDesc && a.description.trim() && !isSeo(a.description)) d.description = a.description;
   d.initialStreams ??= a.initialStreams;
+  if (!d.infoTable.length) d.infoTable = a.infoTable;
   Object.assign(base.streams, alt.streams);
   Object.assign(base.lazy, alt.lazy);
 }
@@ -137,9 +139,41 @@ async function fetchAlts(urls: string[]): Promise<DetailsResult[]> {
   return res.filter((r): r is DetailsResult => r !== null);
 }
 
+/** Знайдені пошуком альтернативні URL тайтлу (щоб не шукати вдруге за сесію). */
+const altsByUrl = new Map<string, string[]>();
+
+/** Шукає той самий тайтл в інших джерелах (пошук + dedup), обмежено тайм-аутом. */
+async function discoverAlts(d: MediaDetails, exclude: string[]): Promise<string[]> {
+  const cached = altsByUrl.get(d.url);
+  if (cached) return cached.filter((u) => !exclude.includes(u));
+  let pool = (await withTimeout(searchAll(d.title), ALT_TIMEOUT_MS)) ?? [];
+  if (!pool.length && d.origTitle?.trim()) pool = (await withTimeout(searchAll(d.origTitle), ALT_TIMEOUT_MS)) ?? [];
+  const year = d.infoTable.find(([k]) => /^рік/i.test(k))?.[1].match(/\d{4}/)?.[0];
+  const synthetic: MediaCard = {
+    id: d.id,
+    url: d.url,
+    title: d.title,
+    poster: d.poster,
+    entityType: d.seasons.length ? "Серіал" : "Фільм",
+    miscInfo: [year, d.origTitle].filter(Boolean).join(" • "),
+    rating: d.imdbRating,
+    altUrls: [],
+    source: sourceFor(d.url)?.id ?? "uaserials",
+  };
+  // Пошук уже зведений dedup-ом: якщо наш тайтл у ньому є, альтернативи вже в його altUrls
+  // (повторний dedup їх би загубив — картка з тим самим URL відкидається як дубль).
+  const own = pool.find((c) => c.url === d.url || c.altUrls.includes(d.url));
+  const matched = own ?? (pool.length ? deduplicateCards([synthetic, ...pool]).find((c) => c.url === d.url) : undefined);
+  const found = [...new Set([matched?.url ?? "", ...(matched?.altUrls ?? [])])].filter((u) => u && u !== d.url);
+  // Порожній результат кешуємо лише коли пошук щось повернув (інакше це могла бути мережа).
+  if (pool.length) altsByUrl.set(d.url, found);
+  return found.filter((u) => !exclude.includes(u));
+}
+
 /**
  * Деталі тайтлу з основного джерела, доповнені іншими (озвучки, сезони, опис).
- * `altUrls` — з картки (їх заповнює dedup), інакше шукаємо тайтл по всіх джерелах.
+ * `altUrls` — з картки (їх заповнює dedup). Якщо їх немає (головна, «Продовжити», закладки)
+ * або основне джерело не дало потоків — шукаємо тайтл по всіх джерелах.
  */
 export async function details(url: string, altUrls: string[] = []): Promise<MediaDetails> {
   const alts = [...new Set(altUrls.map((u) => u.trim()).filter((u) => u && u !== url))].slice(0, MAX_ALTS);
@@ -147,28 +181,13 @@ export async function details(url: string, altUrls: string[] = []): Promise<Medi
   for (const r of altResults) merge(primary, r);
 
   const d = primary.details;
-  if (!d.translators.length || !d.initialStreams) {
-    const pool = (await withTimeout(searchAll(d.title), ALT_TIMEOUT_MS)) ?? [];
-    if (!pool.length && d.origTitle?.trim()) pool.push(...((await withTimeout(searchAll(d.origTitle), ALT_TIMEOUT_MS)) ?? []));
-    if (pool.length) {
-      const synthetic: MediaCard = {
-        id: d.id,
-        url: d.url,
-        title: d.title,
-        poster: d.poster,
-        entityType: d.seasons.length ? "Серіал" : "Фільм",
-        miscInfo: d.origTitle ?? "",
-        rating: d.imdbRating,
-        altUrls: [],
-        source: sourceFor(d.url)?.id ?? "uaserials",
-      };
-      const matched = deduplicateCards([synthetic, ...pool]).find((c) => c.url === d.url);
-      const extra = (matched?.altUrls ?? []).filter((u) => u && u !== d.url && !alts.includes(u)).slice(0, 2);
-      for (const r of await fetchAlts(extra)) merge(primary, r);
-      alts.push(...extra);
-    }
+  if (!alts.length || !d.translators.length || !d.initialStreams) {
+    const extra = (await discoverAlts(d, alts)).slice(0, Math.max(2, MAX_ALTS - alts.length));
+    for (const r of await fetchAlts(extra)) merge(primary, r);
+    alts.push(...extra);
   }
 
+  d.infoTable = cleanInfoTable(d.infoTable);
   disambiguateTranslatorNames(d.translators);
   cacheByUrl.set(url, {
     streams: new Map(Object.entries(primary.streams).map(([k, v]) => [shortKey(k), v])),
