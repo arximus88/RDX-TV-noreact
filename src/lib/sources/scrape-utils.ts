@@ -62,3 +62,29 @@ export function parseRustFloat(s: string): number | undefined {
   if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return Number(s);
   return undefined;
 }
+
+/** Підписи, значення яких без цифри — незаповнений шаблон сайту («+ - глядачам від  років»). */
+const NUMERIC_INFO_LABEL_RE = /^(вік|вікове обмеження|рік|рік виходу|тривалість|рейтинг|imdb)/i;
+/** Заглушки замість значення. */
+const PLACEHOLDER_RE = /^(н\/д|n\/a|невідомо|не вказано|null|undefined)$/i;
+
+/**
+ * Прибирає з таблиці фактів сміттєві рядки: порожні, без жодної літери/цифри,
+ * заглушки й незаповнені шаблони (числові поля без цифр), а також повтори підписів.
+ */
+export function cleanInfoTable(rows: Array<[string, string]>): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  const seen = new Set<string>();
+  for (const [rawLabel, rawValue] of rows) {
+    const label = collapseWs(rawLabel ?? "").replace(/:+$/, "");
+    const value = collapseWs(rawValue ?? "");
+    if (!label || !value) continue;
+    if (!/[\p{L}\p{N}]/u.test(value) || PLACEHOLDER_RE.test(value)) continue;
+    if (NUMERIC_INFO_LABEL_RE.test(label) && !/\p{N}/u.test(value)) continue;
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push([label, value]);
+  }
+  return out;
+}
