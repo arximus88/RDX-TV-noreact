@@ -8,12 +8,13 @@ import { anitube } from "./anitube";
 import { deduplicateCards, disambiguateTranslatorNames, filterIrrelevantSearchResults, interleaveAndDedupSearchItemsMulti, interleaveMulti } from "./dedup";
 import { eneyida, fetchEneyidaCatalog } from "./eneyida";
 import { uafix } from "./uafix";
+import { uakino } from "./uakino";
 import { uaserials } from "./uaserials";
 import type { Category, DetailsResult, MediaCard, MediaDetails, SearchItem, Source, StreamData } from "./types";
 
 export type { Category, MediaCard, MediaDetails, SearchItem, StreamData } from "./types";
 
-export const SOURCES: Source[] = [eneyida, uaserials, uafix, anitube];
+export const SOURCES: Source[] = [eneyida, uaserials, uafix, anitube, uakino];
 
 const ALT_TIMEOUT_MS = 4_000;
 const MAX_ALTS = 3;
@@ -51,12 +52,13 @@ const ALL_CATEGORIES: Category[] = ["films", "series", "cartoons", "anime"];
 export async function homeFeed(page = 1): Promise<MediaCard[]> {
   const perCat = (src: Source) =>
     Promise.all(ALL_CATEGORIES.map((category) => settle(src.catalog({ category, page }), `${src.id} ${category}`)));
-  const [en, uas, uf] = await Promise.all([
+  const [en, uas, uf, uak] = await Promise.all([
     settle(fetchEneyidaCatalog("new", undefined, undefined, page), "eneyida new"),
     perCat(uaserials),
     perCat(uafix),
+    perCat(uakino),
   ]);
-  const combined = interleaveMulti([en, roundRobin(uas), roundRobin(uf)]);
+  const combined = interleaveMulti([en, roundRobin(uas), roundRobin(uf), roundRobin(uak)]);
   if (combined.length === 0) throw new Error("Не вдалося завантажити каталог з жодного джерела");
   return combined;
 }
@@ -67,6 +69,7 @@ export async function categoryFeed(category: Category, page = 1, genre?: string,
     settle(eneyida.catalog(q), "eneyida"),
     settle(uaserials.catalog(q), "uaserials"),
     settle(uafix.catalog(q), "uafix"),
+    settle(uakino.catalog(q), "uakino"),
     category === "anime" ? settle(anitube.catalog(q), "anitube") : Promise.resolve<MediaCard[]>([]),
   ]);
   return interleaveMulti(lists);
@@ -185,6 +188,7 @@ const PREFIX_TO_SOURCE: Array<[string, Source]> = [
   ["uafix:", uafix],
   ["eneyida:", eneyida],
   ["anitube:", anitube],
+  ["uakino:", uakino],
 ];
 
 function sourceForTranslator(translatorId: string): Source | undefined {

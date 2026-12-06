@@ -4,7 +4,8 @@
 Керування лише пультом, відео — апаратним плеєром Samsung AVPlay.
 
 Форк [thecapibara/RDX-TV](https://github.com/thecapibara/RDX-TV), переписаний на **Svelte 5** з власною дизайн-системою.
-Джерела контенту перенесено з батьківського проєкту [thecapibara/UDX](https://github.com/thecapibara/UDX): UASerials, UAFix, Eneyida, AniTube.
+Джерела контенту перенесено з батьківського проєкту [thecapibara/UDX](https://github.com/thecapibara/UDX): UASerials, UAFix, Eneyida, AniTube;
+власне джерело — UAKino.
 
 ## Розробка
 
@@ -37,6 +38,10 @@ bun run build      # dist/ для телевізора
 Тому в пакет входить крихітний локальний проксі `tizen/service/index.js`: він запускається разом
 із застосунком, слухає лише `127.0.0.1:8790` і додає потрібні заголовки (той самий API, що й dev-проксі у `vite.config.ts`).
 Якщо сервіс не стартував, застосунок працює напряму — UASerials і Eneyida від нього не залежать.
+
+UAKino стоїть за Cloudflare, який відбиває HTTP/1.1-клієнтів (Node.js-проксі, `Bun.fetch`) і пропускає
+HTTP/2 браузера, тому його запити йдуть повз проксі (`direct: true` у `http.ts`). Через це в dev-режимі
+(dev-проксі на Node.js) UAKino порожній, а живі тести ходять до нього через `node:http2`.
 
 ## Структура
 

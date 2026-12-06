@@ -16,6 +16,11 @@ export interface HttpOptions {
   /** Бажаний Referer. На ТВ ігнорується (див. вище). */
   referer?: string;
   timeoutMs?: number;
+  /**
+   * На ТВ іти напряму, оминаючи локальний проксі. Для сайтів за Cloudflare, які відбивають
+   * HTTP/1.1-клієнтів (проксі на Node.js) сторінкою «Just a moment», а браузер ТВ пропускають (HTTP/2).
+   */
+  direct?: boolean;
 }
 
 export interface HttpResponse {
@@ -75,6 +80,8 @@ const devProxyTransport: HttpTransport = (url, opts) => proxyTransport("")(url, 
 /** Транспорт через проксі з тим самим API, що й dev-проксі (vite.config.ts / tizen/service). */
 export function proxyTransport(base: string): HttpTransport {
   return async (url, opts) => {
+    // Dev-проксі (base === "") лишаємо: з браузера на ПК без нього не обійти CORS.
+    if (opts.direct && base) return directTransport(url, opts);
     const headers: Record<string, string> = { ...(opts.headers ?? {}) };
     if (opts.referer) headers.Referer = opts.referer;
     const res = await withTimeout(

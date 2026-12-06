@@ -3,7 +3,7 @@
  * Порт `src-tauri/src/parser/models.rs` з thecapibara/UDX (поля перейменовано в camelCase).
  */
 
-export type SourceId = "uaserials" | "uafix" | "eneyida" | "anitube";
+export type SourceId = "uaserials" | "uafix" | "eneyida" | "anitube" | "uakino";
 
 export type Category = "films" | "series" | "cartoons" | "anime";
 
