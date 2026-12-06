@@ -70,27 +70,81 @@ const directTransport: HttpTransport = async (url, opts) => {
   return { status: res.status, ok: res.ok, url: res.url || url, text: await res.text() };
 };
 
-const devProxyTransport: HttpTransport = async (url, opts) => {
-  const headers: Record<string, string> = { ...(opts.headers ?? {}) };
-  if (opts.referer) headers.Referer = opts.referer;
-  const res = await withTimeout(
-    `/__proxy?url=${encodeURIComponent(url)}`,
-    {
-      method: opts.method ?? "GET",
-      headers: { "x-rdx-headers": JSON.stringify(headers) },
-      body: opts.body,
-    },
-    opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-  );
-  return {
-    status: res.status,
-    ok: res.ok,
-    url: res.headers.get("x-rdx-final-url") || url,
-    text: await res.text(),
+const devProxyTransport: HttpTransport = (url, opts) => proxyTransport("")(url, opts);
+
+/** Транспорт через проксі з тим самим API, що й dev-проксі (vite.config.ts / tizen/service). */
+export function proxyTransport(base: string): HttpTransport {
+  return async (url, opts) => {
+    const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+    if (opts.referer) headers.Referer = opts.referer;
+    const res = await withTimeout(
+      `${base}/__proxy?url=${encodeURIComponent(url)}`,
+      {
+        method: opts.method ?? "GET",
+        headers: { "x-rdx-headers": JSON.stringify(headers) },
+        body: opts.body,
+      },
+      opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    );
+    return {
+      status: res.status,
+      ok: res.ok,
+      url: res.headers.get("x-rdx-final-url") || url,
+      text: await res.text(),
+    };
   };
-};
+}
 
 let transport: HttpTransport = import.meta.env?.DEV ? devProxyTransport : directTransport;
+
+/* ---------- Локальний проксі на ТВ (tizen/service) ---------- */
+
+const TV_PROXY = "http://127.0.0.1:8790";
+
+async function proxyAlive(): Promise<boolean> {
+  try {
+    const res = await withTimeout(`${TV_PROXY}/health`, {}, 700);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function launchService(): Promise<void> {
+  return new Promise((resolve) => {
+    const app = window.tizen?.application;
+    const Ctl = window.tizen?.ApplicationControl;
+    if (!app || !Ctl) return resolve();
+    const id = `${app.getCurrentApplication().appInfo.packageId}.Proxy`;
+    try {
+      app.launchAppControl(new Ctl("http://tizen.org/appcontrol/operation/service"), id, resolve, (e) => {
+        console.warn("[http] сервіс-проксі не запустився:", e.message);
+        resolve();
+      });
+    } catch (e) {
+      console.warn("[http] launchAppControl:", e);
+      resolve();
+    }
+  });
+}
+
+/**
+ * На ТВ піднімає локальний проксі (потрібен для Referer у UAFix/AniTube) і перемикає транспорт на нього.
+ * Якщо сервіс недоступний — лишається прямий fetch: решта джерел працює й без нього.
+ */
+export async function initTvProxy(): Promise<boolean> {
+  if (import.meta.env?.DEV || !window.tizen) return false;
+  let alive = await proxyAlive();
+  if (!alive) {
+    await launchService();
+    for (let i = 0; i < 10 && !alive; i++) {
+      await new Promise((r) => setTimeout(r, 300));
+      alive = await proxyAlive();
+    }
+  }
+  if (alive) transport = proxyTransport(TV_PROXY);
+  return alive;
+}
 
 /** Лише для тестів. */
 export function setHttpTransport(t: HttpTransport): void {

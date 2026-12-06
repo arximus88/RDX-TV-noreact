@@ -53,6 +53,7 @@ const toScp = (winPath: string) => winPath.replace(/\\/g, "/");
 console.log("› vite build");
 await $`bun run build`;
 cpSync("tizen/config.xml", "dist/config.xml");
+cpSync("tizen/service", "dist/service", { recursive: true });
 if (!existsSync("dist/icon.png")) throw new Error("dist/icon.png відсутній");
 
 // 2. Копія на SDK-хост

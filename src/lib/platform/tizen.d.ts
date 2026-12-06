@@ -45,7 +45,16 @@ declare global {
         registerKey(name: string): void;
         registerKeyBatch?(names: string[], ok?: () => void, err?: (e: unknown) => void): void;
       };
-      application?: { getCurrentApplication(): { exit(): void; hide(): void } };
+      application?: {
+        getCurrentApplication(): { exit(): void; hide(): void; appInfo: { packageId: string; version: string } };
+        launchAppControl(
+          control: unknown,
+          appId: string,
+          ok?: () => void,
+          err?: (e: { message: string }) => void,
+        ): void;
+      };
+      ApplicationControl?: new (operation: string) => unknown;
     };
   }
 }

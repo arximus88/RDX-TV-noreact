@@ -1,0 +1,6 @@
+{
+  "name": "rdx-tv-proxy",
+  "private": true,
+  "type": "commonjs",
+  "main": "index.js"
+}
