@@ -7,6 +7,8 @@
 import { anitube } from "./anitube";
 import { deduplicateCards, disambiguateTranslatorNames, filterIrrelevantSearchResults, interleaveAndDedupSearchItemsMulti, interleaveMulti } from "./dedup";
 import { eneyida, fetchEneyidaCatalog } from "./eneyida";
+import { queryVariants, rankCorrections } from "./fuzzy";
+import { suggestTitlesForQuery } from "./tmdb";
 import { cleanInfoTable } from "./scrape-utils";
 import { uafix } from "./uafix";
 import { uakino } from "./uakino";
@@ -120,9 +122,71 @@ async function searchAll(query: string): Promise<MediaCard[]> {
   return interleaveMulti(lists);
 }
 
+/** Результат пошуку; `correctedQuery` — якщо показано результати для виправленого запиту. */
+export interface SearchOutcome {
+  cards: MediaCard[];
+  correctedQuery?: string;
+}
+
+interface Ranked {
+  query: string;
+  cards: MediaCard[];
+  /** Скільки карток реально відповідають запиту (рівень релевантності ≤ 3). */
+  strong: number;
+}
+
+const MAX_LOCAL_TRIES = 4;
+const MAX_TMDB_TRIES = 3;
+
+async function searchRanked(query: string): Promise<Ranked> {
+  const [cards, strong] = filterIrrelevantSearchResults(await searchAll(query), query);
+  return { query, cards, strong };
+}
+
+/** Паралельно шукає всі варіанти й бере перший за порядком, що має сильні збіги. */
+async function firstStrong(queries: string[]): Promise<Ranked | null> {
+  if (!queries.length) return null;
+  return (await Promise.all(queries.map(searchRanked))).find((r) => r.strong > 0) ?? null;
+}
+
+/**
+ * Пошук із виправленням опечаток. Якщо на запит немає жодного сильного збігу:
+ * 1) локальні варіанти (fuzzy.ts) і найближчі назви серед уже знайдених карток;
+ * 2) якщо є ключ TMDB — назви, які пропонує TMDB (українська й оригінальна).
+ * Перший варіант із сильними збігами виграє; його картки йдуть першими, решта — слідом.
+ */
+export async function searchCorrected(query: string): Promise<SearchOutcome> {
+  const q = query.trim();
+  const orig = await searchRanked(q);
+  if (orig.strong > 0 || [...q].length < 3) return { cards: orig.cards };
+
+  // TMDB питаємо одночасно з локальними спробами; без ключа це миттєвий [].
+  const tmdbP = suggestTitlesForQuery(q);
+  const local = [...new Set([...queryVariants(q), ...rankCorrections(q, orig.cards.map((c) => c.title))])].slice(
+    0,
+    MAX_LOCAL_TRIES,
+  );
+  let hit = await firstStrong(local);
+  if (!hit) {
+    // Лише тайтли, схожі на запит (TMDB на будь-що щось та знайде): спершу виправлений початок
+    // назви («гарі потер» → «Гаррі Поттер»), потім повна українська й оригінальна назви.
+    const tried = new Set([q, ...local].map((s) => s.toLowerCase()));
+    const fromTmdb = (await tmdbP)
+      .flatMap((t) => {
+        const fix = rankCorrections(q, [t.title, t.origTitle ?? ""], 1);
+        return fix.length ? [...fix, t.title, t.origTitle ?? ""] : [];
+      })
+      .filter((s) => s && !tried.has(s.toLowerCase()) && tried.add(s.toLowerCase()))
+      .slice(0, MAX_TMDB_TRIES);
+    hit = await firstStrong(fromTmdb);
+  }
+  if (!hit) return { cards: orig.cards };
+  const [cards] = filterIrrelevantSearchResults(deduplicateCards([...hit.cards, ...orig.cards]), hit.query);
+  return { cards, correctedQuery: hit.query };
+}
+
 export async function search(query: string): Promise<MediaCard[]> {
-  const [cards] = filterIrrelevantSearchResults(await searchAll(query), query);
-  return cards;
+  return (await searchCorrected(query)).cards;
 }
 
 export async function autocomplete(query: string): Promise<SearchItem[]> {
