@@ -9,9 +9,10 @@ import { deduplicateCards, disambiguateTranslatorNames, filterIrrelevantSearchRe
 import { eneyida, fetchEneyidaCatalog } from "./eneyida";
 import { uafix } from "./uafix";
 import { uaserials } from "./uaserials";
-import type { Category, DetailsResult, MediaCard, MediaDetails, SearchItem, Source, StreamData } from "./types";
+import { ratingValue, sortOf } from "./genres";
+import type { CatalogQuery, Category, DetailsResult, MediaCard, MediaDetails, SearchItem, Source, StreamData } from "./types";
 
-export type { Category, MediaCard, MediaDetails, SearchItem, StreamData } from "./types";
+export type { CatalogQuery, CatalogSort, Category, MediaCard, MediaDetails, SearchItem, StreamData } from "./types";
 
 export const SOURCES: Source[] = [eneyida, uaserials, uafix, anitube];
 
@@ -47,29 +48,66 @@ const ALL_CATEGORIES: Category[] = ["films", "series", "cartoons", "anime"];
 
 /* ---------------- Каталоги ---------------- */
 
-/** Змішана стрічка «Новинки» для головної. */
-export async function homeFeed(page = 1): Promise<MediaCard[]> {
-  const perCat = (src: Source) =>
-    Promise.all(ALL_CATEGORIES.map((category) => settle(src.catalog({ category, page }), `${src.id} ${category}`)));
-  const [en, uas, uf] = await Promise.all([
-    settle(fetchEneyidaCatalog("new", undefined, undefined, page), "eneyida new"),
-    perCat(uaserials),
-    perCat(uafix),
-  ]);
-  const combined = interleaveMulti([en, roundRobin(uas), roundRobin(uf)]);
-  if (combined.length === 0) throw new Error("Не вдалося завантажити каталог з жодного джерела");
-  return combined;
+/** Кеш стрічок у пам'яті сесії: головна перестворюється при кожному поверненні на вкладку. */
+const FEED_TTL_MS = 10 * 60_000;
+const feedCache = new Map<string, { at: number; p: Promise<MediaCard[]> }>();
+
+function cached(key: string, load: () => Promise<MediaCard[]>): Promise<MediaCard[]> {
+  const hit = feedCache.get(key);
+  if (hit && Date.now() - hit.at < FEED_TTL_MS) return hit.p;
+  const p = load();
+  feedCache.set(key, { at: Date.now(), p });
+  p.catch(() => feedCache.delete(key));
+  return p;
 }
 
-export async function categoryFeed(category: Category, page = 1, genre?: string, filter?: string): Promise<MediaCard[]> {
-  const q = { category, page, genre, filter };
-  const lists = await Promise.all([
-    settle(eneyida.catalog(q), "eneyida"),
-    settle(uaserials.catalog(q), "uaserials"),
-    settle(uafix.catalog(q), "uafix"),
-    category === "anime" ? settle(anitube.catalog(q), "anitube") : Promise.resolve<MediaCard[]>([]),
-  ]);
-  return interleaveMulti(lists);
+/** Змішана стрічка «Новинки» для головної. */
+export function homeFeed(page = 1): Promise<MediaCard[]> {
+  return cached(`home|${page}`, async () => {
+    const perCat = (src: Source) =>
+      Promise.all(ALL_CATEGORIES.map((category) => settle(src.catalog({ category, page }), `${src.id} ${category}`)));
+    const [en, uas, uf] = await Promise.all([
+      settle(fetchEneyidaCatalog("new", undefined, undefined, page), "eneyida new"),
+      perCat(uaserials),
+      perCat(uafix),
+    ]);
+    const combined = interleaveMulti([en, roundRobin(uas), roundRobin(uf)]);
+    if (combined.length === 0) throw new Error("Не вдалося завантажити каталог з жодного джерела");
+    return combined;
+  });
+}
+
+/**
+ * Джерела каталогів. Кожне мусить розуміти `CatalogQuery` (жанр/рік/сортування) і повертати []
+ * на запит, якого не вміє, — інакше нефільтровані картки змішаються з відфільтрованими.
+ */
+const CATALOG_SOURCES: Source[] = [eneyida, uaserials, uafix, anitube];
+
+/** Картки з оцінкою — першими, за спаданням; решта зберігає порядок джерел. */
+export function sortByRating(cards: MediaCard[]): MediaCard[] {
+  return cards
+    .map((c, i) => ({ c, i, r: ratingValue(c.rating) }))
+    .sort((a, b) => {
+      const ra = Number.isNaN(a.r) ? -1 : a.r;
+      const rb = Number.isNaN(b.r) ? -1 : b.r;
+      return rb - ra || a.i - b.i;
+    })
+    .map((x) => x.c);
+}
+
+/**
+ * Каталог категорії з фільтрами (жанр, рік, сортування). Кожне джерело саме вирішує,
+ * чи вміє запит; невміле повертає [] і просто не підмішується.
+ */
+export function categoryFeed(q: CatalogQuery): Promise<MediaCard[]> {
+  const sort = sortOf(q);
+  const key = `cat|${q.category}|${q.genre ?? ""}|${q.year ?? ""}|${sort}|${q.page ?? 1}`;
+  return cached(key, async () => {
+    const query: CatalogQuery = { ...q, sort };
+    const lists = await Promise.all(CATALOG_SOURCES.map((s) => settle(s.catalog(query), `${s.id} catalog`)));
+    const merged = interleaveMulti(lists);
+    return sort === "rating" ? sortByRating(merged) : merged;
+  });
 }
 
 /* ---------------- Пошук ---------------- */

@@ -43,13 +43,13 @@ bun run build      # dist/ для телевізора
 ```
 src/
   App.svelte            оболонка: бічне меню, вкладки, оверлеї, «Назад»
-  screens/              Home, Category, Search, Bookmarks, Settings, Details, Player
+  screens/              Home, Category, Search, Library («Моє»), Settings, Details, Player
   ui/                   дизайн-система: tokens.css, base.css, компоненти, інлайн-іконки
   lib/
     sources/            джерела (порт із UDX), dedup, агрегатор index.ts
     platform/           Tizen: клавіші пульта, AVPlay/<video>, звуки
     nav/                просторова навігація пультом
-    store/              історія, закладки, налаштування (localStorage)
+    store/              історія, «Дивитися пізніше», налаштування (localStorage)
     net/http.ts         fetch на ТВ / dev-проксі в браузері
 tizen/config.xml        маніфест .wgt
 tizen/service/          локальний HTTP-проксі на ТВ (Tizen Web Service, Node.js)

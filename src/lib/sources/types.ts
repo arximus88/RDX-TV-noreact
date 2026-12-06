@@ -110,12 +110,21 @@ export interface DetailsResult {
 
 export interface CatalogQuery {
   category: Category;
-  /** Slug жанру в термінах джерела (якщо джерело підтримує). */
+  /**
+   * Канонічний жанр (`GenreId` з genres.ts). Джерело, що не вміє цей жанр у цій категорії,
+   * повертає [] — агрегатор просто не підмішує його.
+   */
   genre?: string;
-  /** Сортування/фільтр як у UDX `filter` (наприклад "popular", "new"); джерело ігнорує невідоме. */
+  /** Рік виходу (одиночний). */
+  year?: number;
+  /** Порядок: новинки (типово), популярні, за рейтингом. Невміле джерело пропускається. */
+  sort?: CatalogSort;
+  /** Застаріле з UDX: `"popular"` ≡ `sort: "popular"`. */
   filter?: string;
   page?: number;
 }
+
+export type CatalogSort = "new" | "popular" | "rating";
 
 export interface Source {
   readonly id: SourceId;
