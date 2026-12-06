@@ -9,3 +9,4 @@ dist/
 # signing material never lives here
 *.p12
 *.pwd
+.claude/
