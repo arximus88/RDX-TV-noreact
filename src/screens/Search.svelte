@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { autocomplete, search, type MediaCard, type SearchItem } from "../lib/sources";
+  import { autocomplete, searchCorrected, type MediaCard, type SearchItem } from "../lib/sources";
   import { focusable, focusFirst } from "../lib/nav/nav";
   import { cardSubtitle, openCard } from "../lib/open";
   import { library } from "../lib/store/library.svelte";
@@ -15,6 +15,8 @@
   let query = $state("");
   let suggestions = $state<SearchItem[]>([]);
   let results = $state<MediaCard[] | null>(null);
+  /** Виправлений запит, якщо результати показано для нього, а не для введеного. */
+  let corrected = $state("");
   let searching = $state(false);
   let error = $state("");
   let input: HTMLInputElement;
@@ -45,12 +47,14 @@
     searching = true;
     error = "";
     results = null;
+    corrected = "";
     library.rememberSearch(t);
     input?.blur();
     try {
-      const r = await search(t);
+      const r = await searchCorrected(t);
       if (my !== seq) return;
-      results = r;
+      results = r.cards;
+      corrected = r.correctedQuery ?? "";
       queueMicrotask(() => focusFirst(document.querySelector(".results") ?? document));
     } catch (e) {
       if (my === seq) error = e instanceof Error ? e.message : String(e);
@@ -110,6 +114,9 @@
     <Message title="Пошук не вдався" text={error} />
   {:else if results}
     {#if results.length}
+      {#if corrected}
+        <p class="corrected">Показано результати для «{corrected}»</p>
+      {/if}
       <div class="results">
         <Grid>
           {#each results as c (c.url)}
@@ -172,6 +179,12 @@
     color: var(--text-faint);
     font-size: var(--t-s);
     margin-right: var(--s-2);
+  }
+  .corrected {
+    margin: 0;
+    padding: 0 var(--safe-x) var(--s-3);
+    color: var(--text-faint);
+    font-size: var(--t-s);
   }
   .center {
     display: flex;
