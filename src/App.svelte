@@ -4,7 +4,7 @@
   import { exitApp } from "./lib/platform/keys";
   import { play } from "./lib/platform/sound";
   import { router } from "./lib/router.svelte";
-  import Bookmarks from "./screens/Bookmarks.svelte";
+  import Library from "./screens/Library.svelte";
   import Category from "./screens/Category.svelte";
   import Details from "./screens/Details.svelte";
   import Home from "./screens/Home.svelte";
@@ -51,8 +51,8 @@
       <Home />
     {:else if router.tab === "search"}
       <Search />
-    {:else if router.tab === "bookmarks"}
-      <Bookmarks />
+    {:else if router.tab === "library"}
+      <Library />
     {:else if router.tab === "settings"}
       <Settings />
     {:else}

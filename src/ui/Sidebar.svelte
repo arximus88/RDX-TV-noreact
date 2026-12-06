@@ -11,7 +11,7 @@
     { tab: "series", icon: "tv", label: "Серіали" },
     { tab: "cartoons", icon: "smile", label: "Мультфільми" },
     { tab: "anime", icon: "sparkles", label: "Аніме" },
-    { tab: "bookmarks", icon: "bookmark", label: "Закладки" },
+    { tab: "library", icon: "bookmark", label: "Моє" },
     { tab: "settings", icon: "settings", label: "Налаштування" },
   ];
 </script>

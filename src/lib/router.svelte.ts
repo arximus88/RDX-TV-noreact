@@ -3,9 +3,16 @@
  * «Назад» знімає верхній оверлей; на вкладці, відмінній від головної, — веде на головну;
  * на головній — вихід після повторного натискання.
  */
-import type { Category, EpisodeTab, MediaCard, SeasonTab, Translator } from "./sources/types";
+import type { CatalogSort, Category, EpisodeTab, MediaCard, SeasonTab, Translator } from "./sources/types";
 
-export type Tab = "home" | Category | "search" | "bookmarks" | "settings";
+export type Tab = "home" | Category | "search" | "library" | "settings";
+
+/** Фільтри екрана категорії. Живуть у роутері, щоб пережити перехід між вкладками. */
+export interface BrowseFilters {
+  genre?: string;
+  year?: number;
+  sort?: CatalogSort;
+}
 
 export interface PlayRequest {
   url: string;
@@ -29,6 +36,7 @@ export type Overlay =
 class Router {
   tab = $state<Tab>("home");
   overlays = $state<Overlay[]>([]);
+  filters = $state<Record<Category, BrowseFilters>>({ films: {}, series: {}, cartoons: {}, anime: {} });
 
   get top(): Overlay | undefined {
     return this.overlays[this.overlays.length - 1];
@@ -37,6 +45,16 @@ class Router {
   go(tab: Tab): void {
     this.overlays = [];
     this.tab = tab;
+  }
+
+  /** Відкриває категорію з фільтрами (наприклад, жанр із деталей чи «Усі» з полиці головної). */
+  openCategory(category: Category, f: BrowseFilters = {}): void {
+    this.filters = { ...this.filters, [category]: { ...f } };
+    this.go(category);
+  }
+
+  setFilters(category: Category, f: BrowseFilters): void {
+    this.filters = { ...this.filters, [category]: { ...f } };
   }
 
   open(o: Overlay): void {

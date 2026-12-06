@@ -14,6 +14,7 @@
  * Referer не потрібен, для `playlists.php` обов'язковий `X-Requested-With`.
  */
 
+import { sortOf } from "./genres";
 import { getText, parseHtml } from "../net/http";
 import { parsePlayerjsHtml } from "./playerjs";
 import { cleanElementText, collapseWs, DLE_ID_RE, normalizeUrl, textOf, YEAR_RE } from "./scrape-utils";
@@ -503,7 +504,8 @@ export const uakino: Source = {
 
   /** Жанрові фільтри не підтримуються: з жанром повертаємо [], щоб не змішувати нефільтроване. */
   async catalog(q: CatalogQuery): Promise<MediaCard[]> {
-    if (q.genre !== undefined) return [];
+    // Фільтрів (жанр/рік/сортування) UAKino-каталог поки не вміє — не підмішуємо нефільтровані картки.
+    if (q.genre !== undefined || q.year !== undefined || sortOf(q) !== "new") return [];
     return parseUakinoCards(await fetchPage(buildUakinoCatalogUrl(q.category, q.page)), UAKINO_BASE);
   },
 

@@ -8,6 +8,7 @@
 import { getText, parseHtml, postForm } from "../net/http";
 import { parsePlayerjsHtml } from "./playerjs";
 import { cleanElementText, collapseWs, DLE_ID_RE, normalizeUrl, textOf, YEAR_RE } from "./scrape-utils";
+import { sortOf } from "./genres";
 import type {
   CatalogQuery,
   DetailsResult,
@@ -26,6 +27,9 @@ const STORY_SEL = "article.story";
 const STORY_LINK_SEL = "h2 a";
 const STORY_IMG_SEL = ".story_post img, img";
 const YEAR_LINK_SEL = 'a[href*="/xfsearch/year/"]';
+const RATING_SEL = ".lexington-box";
+/** Розмітка блоку зіпсована (незакрита лапка в style), тож беремо текст: «8.5/10 (70)». */
+const RATING_RE = /(\d+(?:[.,]\d+)?)\s*\/\s*10\b/;
 const DETAIL_TITLE_SEL = "h2[id-mal], .story_c h2, h1";
 const DETAIL_DESC_SEL = ".my-text";
 const META_DESC_SEL = 'meta[name="description"]';
@@ -52,6 +56,13 @@ function idFromUrl(url: string): string {
 
 function toDoc(html: string | Document): Document {
   return typeof html === "string" ? parseHtml(html) : html;
+}
+
+/** Оцінка сайту з блоку `.lexington-box`; 0 — «ще не оцінено». */
+function parseAnitubeRating(el: Element): string | undefined {
+  const m = RATING_RE.exec(textOf(el.querySelector(RATING_SEL)));
+  const n = m ? parseFloat(m[1]!.replace(",", ".")) : NaN;
+  return Number.isFinite(n) && n > 0 && n <= 10 ? n.toFixed(1) : undefined;
 }
 
 export function parseAnitubeCards(html: string | Document, baseUrl: string = ANITUBE_BASE): MediaCard[] {
@@ -87,7 +98,7 @@ export function parseAnitubeCards(html: string | Document, baseUrl: string = ANI
     const yearText = textOf(el.querySelector(YEAR_LINK_SEL)).trim();
     const miscInfo = YEAR_RE.test(yearText) ? yearText : "";
 
-    out.push({
+    const card: MediaCard = {
       id,
       url,
       title,
@@ -96,9 +107,56 @@ export function parseAnitubeCards(html: string | Document, baseUrl: string = ANI
       miscInfo,
       altUrls: [],
       source: "anitube",
-    });
+    };
+    const rating = parseAnitubeRating(el);
+    if (rating !== undefined) card.rating = rating;
+    out.push(card);
   }
   return out;
+}
+
+const ANITUBE_GENRES: Partial<Record<string, string>> = {
+  action: "action",
+  comedy: "comedy",
+  drama: "drama",
+  romance: "romance",
+  melodrama: "romance",
+  fantasy: "fantasy",
+  fiction: "fantaskyka",
+  isekai: "isekai",
+  adventures: "prigodi",
+  detective: "detective",
+  horror: "horror",
+  thriller: "triller",
+  sport: "sport",
+  mecha: "mecha",
+  school: "school-life",
+  supernatural: "supernatural",
+  slice: "routine",
+  shounen: "shounen",
+  mystic: "mystic",
+  historical: "story",
+  military: "war",
+  musical: "music",
+};
+
+/**
+ * URL каталогу з фільтрами: жанр — `/anime/<slug>/`, рік — `/xfsearch/year/<рік>/`.
+ * Разом вони не комбінуються, сортування сайт через URL не дає → `null` (пропуск).
+ */
+export function buildAnitubeQueryUrl(baseUrl: string, q: CatalogQuery): string | null {
+  if (q.category !== "anime" || sortOf(q) !== "new") return null;
+  if (q.genre !== undefined && q.year !== undefined) return null;
+  const base = baseUrl.replace(/\/+$/, "");
+  let path = "/anime/";
+  if (q.genre !== undefined) {
+    const slug = ANITUBE_GENRES[q.genre];
+    if (slug === undefined) return null;
+    path = `/anime/${slug}/`;
+  } else if (q.year !== undefined) {
+    path = `/xfsearch/year/${q.year}/`;
+  }
+  return `${base}${path}${q.page !== undefined && q.page > 1 ? `page/${q.page}/` : ""}`;
 }
 
 export function buildAnitubeCatalogUrl(baseUrl: string, page?: number): string {
@@ -409,8 +467,9 @@ export const anitube: Source = {
 
   /** AniTube має лише аніме; в UDX підключається тільки для категорії аніме. */
   async catalog(q: CatalogQuery): Promise<MediaCard[]> {
-    if (q.category !== "anime" && q.genre !== "animation") return [];
-    return fetchAnitubeCatalog(q.page);
+    const url = buildAnitubeQueryUrl(ANITUBE_BASE, q);
+    if (url === null) return [];
+    return parseAnitubeCards(await getText(url, { referer: ANITUBE_BASE }), ANITUBE_BASE);
   },
 
   search,

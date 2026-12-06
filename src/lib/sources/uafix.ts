@@ -9,7 +9,9 @@
 import { getText, parseHtml } from "../net/http";
 import { parsePlayerjsHtml } from "./playerjs";
 import { cleanElementText, collapseWs, normalizeUrl, textOf, YEAR_RE } from "./scrape-utils";
+import { sortOf } from "./genres";
 import type {
+  Category,
   CatalogQuery,
   DetailsResult,
   EpisodeTab,
@@ -251,6 +253,63 @@ export function buildUafixCatalogUrl(
   let url = `${base}${path}`;
   if (page !== undefined && page > 1) url += `page/${page}/`;
   return url;
+}
+
+const UAFIX_FILM_GENRES: Partial<Record<string, string>> = {
+  action: "/films/action/",
+  comedy: "/films/comedy/",
+  fiction: "/films/fantastics/",
+  fantasy: "/films/fantastics/",
+  horror: "/films/films_horror/",
+  drama: "/films/melodrama/",
+  melodrama: "/films/melodrama/",
+  romance: "/films/love_films/",
+  documentary: "/films/documental_films/",
+};
+
+const UAFIX_SERIES_GENRES: Partial<Record<string, string>> = {
+  comedy: "/serials/comedy_serials/",
+  detective: "/serials/detective/",
+  documentary: "/serials/documental/",
+  fiction: "/serials/fantastichni_serialy/",
+  fantasy: "/serials/fantasy_serialy/",
+  historical: "/serials/history_serials/",
+  horror: "/serials/horror_serials/",
+  melodrama: "/serials/pro_love/",
+  romance: "/serials/pro_love/",
+};
+
+const UAFIX_CATEGORY_PATH: Record<Category, string> = {
+  films: "/films/",
+  series: "/serials/",
+  cartoons: "/cartoons/",
+  anime: "/anime/",
+};
+
+/**
+ * URL каталогу з фільтрами. Сортування й комбінації фільтрів на uafix живуть у сесії
+ * (POST `xf_sort`), тож для ТВ лишаються статичні розділи: жанрові підрозділи фільмів і серіалів
+ * та добірки за роком `/top-films-<рік>/`, `/top-serials-<рік>/` (з 2009/2010).
+ * Жанр і рік разом, «популярні» й «за рейтингом» — `null` (джерело пропускається).
+ */
+export function buildUafixQueryUrl(baseUrl: string, q: CatalogQuery): string | null {
+  const base = baseUrl.replace(/\/+$/, "");
+  if (sortOf(q) !== "new") return null;
+  if (q.genre !== undefined && q.year !== undefined) return null;
+  let path: string | undefined = UAFIX_CATEGORY_PATH[q.category];
+  if (q.genre !== undefined) {
+    const table = q.category === "films" ? UAFIX_FILM_GENRES : q.category === "series" ? UAFIX_SERIES_GENRES : {};
+    path = table[q.genre];
+  } else if (q.year !== undefined) {
+    path =
+      q.category === "films" && q.year >= 2009
+        ? `/top-films-${q.year}/`
+        : q.category === "series" && q.year >= 2010
+          ? `/top-serials-${q.year}/`
+          : undefined;
+  }
+  if (path === undefined) return null;
+  return `${base}${path}${q.page !== undefined && q.page > 1 ? `page/${q.page}/` : ""}`;
 }
 
 function uafixDefaultType(category: string): string {
@@ -590,8 +649,10 @@ export const uafix: Source = {
     return url.includes("uafix.net");
   },
 
-  catalog(q: CatalogQuery): Promise<MediaCard[]> {
-    return fetchUafixCatalog(q.category, q.genre, q.filter, q.page);
+  async catalog(q: CatalogQuery): Promise<MediaCard[]> {
+    const url = buildUafixQueryUrl(UAFIX_BASE, q);
+    if (url === null) return [];
+    return parseUafixCatalogCards(await fetchHtml(url, UAFIX_BASE), UAFIX_BASE, uafixDefaultType(q.category));
   },
 
   search,

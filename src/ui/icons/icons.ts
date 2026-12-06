@@ -25,6 +25,8 @@ export const ICONS = {
   skipBack: "<path d=\"M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z\"/> <path d=\"M3 20V4\"/>",
   chevronLeft: "<path d=\"m15 18-6-6 6-6\"/>",
   chevronRight: "<path d=\"m9 18 6-6-6-6\"/>",
+  chevronDown: "<path d=\"m6 9 6 6 6-6\"/>",
+  arrowRight: "<path d=\"M5 12h14\"/> <path d=\"m12 5 7 7-7 7\"/>",
   x: "<path d=\"M18 6 6 18\"/> <path d=\"m6 6 12 12\"/>",
   loaderCircle: "<path d=\"M21 12a9 9 0 1 1-6.219-8.56\"/>",
   circleAlert: "<circle cx=\"12\" cy=\"12\" r=\"10\"/> <line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/> <line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>",

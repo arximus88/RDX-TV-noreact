@@ -1,9 +1,12 @@
 <script lang="ts">
-  import { homeFeed, type MediaCard } from "../lib/sources";
+  import { categoryFeed, homeFeed, type CatalogQuery, type MediaCard } from "../lib/sources";
   import { cardSubtitle, openCard } from "../lib/open";
+  import { router } from "../lib/router.svelte";
   import { library } from "../lib/store/library.svelte";
   import Button from "../ui/Button.svelte";
+  import FeedRail from "../ui/FeedRail.svelte";
   import Message from "../ui/Message.svelte";
+  import MoreCard from "../ui/MoreCard.svelte";
   import PosterCard from "../ui/PosterCard.svelte";
   import Rail from "../ui/Rail.svelte";
   import Screen from "../ui/Screen.svelte";
@@ -28,7 +31,25 @@
 
   const hero = $derived(feed[0]);
   const watching = $derived(library.continueWatching.slice(0, 20));
-  const bookmarks = $derived(library.bookmarks.slice(0, 20));
+  const later = $derived(library.watchLater.slice(0, 20));
+
+  /** Тематичні полиці: вантажаться ліниво, коли до них доходить прокрутка. */
+  const RAILS: Array<{ title: string; more: string; q: CatalogQuery }> = [
+    { title: "Популярні фільми", more: "Усі популярні фільми", q: { category: "films", sort: "popular" } },
+    { title: "Популярні серіали", more: "Усі популярні серіали", q: { category: "series", sort: "popular" } },
+    { title: "Топ за рейтингом", more: "Увесь топ фільмів", q: { category: "films", sort: "rating" } },
+    { title: "Комедії", more: "Усі комедії", q: { category: "films", genre: "comedy" } },
+    { title: "Бойовики", more: "Усі бойовики", q: { category: "films", genre: "action" } },
+    { title: "Аніме", more: "Усе аніме", q: { category: "anime" } },
+    { title: "Мультфільми для всієї родини", more: "Усі мультфільми", q: { category: "cartoons", sort: "popular" } },
+    { title: "Серіали-детективи", more: "Усі детективи", q: { category: "series", genre: "detective" } },
+    { title: "Жахи", more: "Усі жахи", q: { category: "films", genre: "horror" } },
+    { title: "Фантастика", more: "Уся фантастика", q: { category: "films", genre: "fiction" } },
+  ];
+
+  function openAll(q: CatalogQuery) {
+    router.openCategory(q.category, { genre: q.genre, year: q.year, sort: q.sort });
+  }
 </script>
 
 <Screen>
@@ -40,6 +61,9 @@
         <p class="meta">{cardSubtitle(hero)}</p>
         <div class="actions">
           <Button variant="primary" icon="play" onclick={() => openCard(hero)}>Дивитись</Button>
+          <Button icon={library.inWatchLater(hero.url) ? "check" : "bookmark"} onclick={() => library.toggleWatchLater(hero)}>
+            {library.inWatchLater(hero.url) ? "У списку" : "Дивитися пізніше"}
+          </Button>
         </div>
       </div>
       {#if hero.poster}<img referrerpolicy="no-referrer" class="hero-poster" src={hero.poster} alt="" />{/if}
@@ -60,6 +84,15 @@
     </Rail>
   {/if}
 
+  {#if later.length}
+    <Rail title="Дивитися пізніше">
+      {#each later as b (b.url)}
+        <PosterCard title={b.title} poster={b.poster} onclick={() => openCard(b)} />
+      {/each}
+      {#if library.watchLater.length > later.length}<MoreCard label="Увесь список" onclick={() => router.go("library")} />{/if}
+    </Rail>
+  {/if}
+
   {#if loading}
     <div class="center"><Spinner /></div>
   {:else if error}
@@ -67,19 +100,16 @@
       <Button icon="rotateCw" onclick={load}>Спробувати ще</Button>
     </Message>
   {:else}
-    <Rail title="Нове на джерелах">
-      {#each feed.slice(1) as c (c.url)}
+    <Rail title="Новинки">
+      {#each feed.slice(1, 25) as c (c.url)}
         <PosterCard title={c.title} poster={c.poster} subtitle={cardSubtitle(c)} rating={c.rating} onclick={() => openCard(c)} />
       {/each}
+      <MoreCard label="Усі новинки фільмів" onclick={() => router.openCategory("films", { sort: "new" })} />
     </Rail>
-  {/if}
 
-  {#if bookmarks.length}
-    <Rail title="Закладки">
-      {#each bookmarks as b (b.url)}
-        <PosterCard title={b.title} poster={b.poster} onclick={() => openCard(b)} />
-      {/each}
-    </Rail>
+    {#each RAILS as r (r.title)}
+      <FeedRail title={r.title} load={() => categoryFeed(r.q)} more={{ label: r.more, onclick: () => openAll(r.q) }} />
+    {/each}
   {/if}
   <div class="tail"></div>
 </Screen>

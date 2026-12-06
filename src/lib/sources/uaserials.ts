@@ -22,7 +22,9 @@ import {
   type CryptoImpl,
 } from "./crypto";
 import { RS_D, RS_W, RS_WS, eqIgnoreAsciiCase, rsSplitWhitespace, rsTrim } from "./rsText";
+import { sortOf } from "./genres";
 import type {
+  Category,
   CatalogQuery,
   DetailsResult,
   EpisodeTab,
@@ -279,6 +281,45 @@ export function buildCatalogUrl(
   return url + pageSuffix;
 }
 
+const UAS_SECTIONS: Record<Category, string[]> = {
+  films: ["/films"],
+  series: ["/series"],
+  // Мультфільми й мультсеріали — два окремі розділи, тягнемо обидва.
+  cartoons: ["/fcartoon", "/cartoons"],
+  anime: ["/anime"],
+};
+
+/**
+ * URL каталогу з фільтрами (модуль filter-mod uaserials):
+ * `/<розділ>/f/cat=<id>/year=<рік>;<рік>/imdb=7.5;10/`.
+ * Сортування на сайті вміє лише «Зараз дивляться» (`/<розділ>/w/`) і лише без фільтрів,
+ * тож «популярні» з жанром/роком і «за рейтингом» — це відсів за IMDb ≥ 7.5.
+ * Жанри — лише для фільмів і серіалів; аніме без фільтрів. `null` — джерело не вміє запит.
+ */
+export function buildUaserialsQueryUrls(baseUrl: string, q: CatalogQuery): string[] | null {
+  const base = trimEndChar(baseUrl, "/");
+  const sort = sortOf(q);
+  const pageSuffix = q.page !== undefined && q.page > 1 ? `page/${q.page}/` : "";
+  const isAnime = q.category === "anime";
+  if (isAnime && (q.genre !== undefined || q.year !== undefined || sort !== "new")) return null;
+
+  return UAS_SECTIONS[q.category]
+    .map((section) => {
+      const segments: string[] = [];
+      if (q.genre !== undefined) {
+        const catId = genreCatId(section, q.genre);
+        if (!catId) return null;
+        segments.push(`cat=${catId}`);
+      }
+      if (q.year !== undefined) segments.push(`year=${q.year};${q.year}`);
+      if (sort === "popular" && segments.length === 0) return `${base}${section}/w/${pageSuffix}`;
+      if (sort !== "new") segments.push("imdb=7.5;10");
+      const path = segments.length ? `${section}/f/${segments.join("/")}/` : `${section}/`;
+      return `${base}${path}${pageSuffix}`;
+    })
+    .reduce<string[] | null>((acc, u) => (acc === null || u === null ? null : [...acc, u]), []);
+}
+
 function idFromUrl(url: string): string | undefined {
   const m = ID_RE.exec(url);
   return m ? `uas_${m[1]}` : undefined;
@@ -442,6 +483,31 @@ export async function getCatalog(
   const url = buildCatalogUrl(base, category, genre, filter, page);
   const html = await getText(url, { referer: base });
   return parseCatalogCards(html, base, defaultTypeFor(category, genre));
+}
+
+/** Каталог за `CatalogQuery` (жанр/рік/сортування); кілька розділів — через одну картку. */
+export async function getQueryCatalog(baseUrl: string, q: CatalogQuery): Promise<MediaCard[]> {
+  const base = trimEndChar(baseUrl, "/");
+  const urls = buildUaserialsQueryUrls(base, q);
+  if (urls === null) return [];
+  const type = defaultTypeFor(q.category);
+  if (urls.length === 1) return parseCatalogCards(await getText(urls[0]!, { referer: base }), base, type);
+
+  const lists = await Promise.all(
+    urls.map((u) =>
+      getText(u, { referer: base }).then(
+        (h) => parseCatalogCards(h, base, type),
+        () => null,
+      ),
+    ),
+  );
+  if (lists.every((l) => l === null)) throw new Error("Не вдалося завантажити мультфільми з UASerials");
+  const ok = lists.map((l) => l ?? []);
+  const merged: MediaCard[] = [];
+  for (let i = 0; i < Math.max(...ok.map((l) => l.length)); i++) {
+    for (const l of ok) if (i < l.length) merged.push(l[i]!);
+  }
+  return merged;
 }
 
 export function buildSearchUrl(baseUrl: string, query: string): string {
@@ -901,7 +967,7 @@ export const uaserials: Source = {
   name: "UASerials",
   baseUrl: UASERIALS_BASE,
   owns: (url) => url.includes("uaserials."),
-  catalog: (q: CatalogQuery) => getCatalog(UASERIALS_BASE, q.category, q.genre, q.filter, q.page),
+  catalog: (q: CatalogQuery) => getQueryCatalog(UASERIALS_BASE, q),
   search: (query) => searchMedia(UASERIALS_BASE, query),
   autocomplete: (query) => searchAutocomplete(UASERIALS_BASE, query),
   details: (url) => getDetailsWithStreams(url),

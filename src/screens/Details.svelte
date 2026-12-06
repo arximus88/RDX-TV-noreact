@@ -174,7 +174,7 @@
               <Button variant="primary" icon="play" autofocus disabled={!translatorId} onclick={() => play()}>Дивитись</Button>
             {/if}
             <Button icon={bookmarked ? "check" : "bookmark"} onclick={toggleBookmark}>
-              {bookmarked ? "У закладках" : "У закладки"}
+              {bookmarked ? "У списку «Пізніше»" : "Дивитися пізніше"}
             </Button>
           </div>
           {#if !d.translators.length}

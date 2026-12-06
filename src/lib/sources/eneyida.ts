@@ -14,8 +14,11 @@ import {
   textOf,
   YEAR_RE,
 } from "./scrape-utils";
+import { sortOf } from "./genres";
 import type {
+  Category,
   CatalogQuery,
+  CatalogSort,
   DetailsResult,
   EpisodeTab,
   MediaCard,
@@ -193,6 +196,34 @@ export function buildEneyidaCatalogUrl(
     url = `${base}/${catPath}/`;
   }
   return url + pageSuffix;
+}
+
+const ENEYIDA_P_CAT: Record<Category, string> = { films: "1", series: "2", cartoons: "3", anime: "5" };
+const ENEYIDA_PATH: Record<Category, string> = { films: "films", series: "series", cartoons: "cartoon", anime: "anime" };
+const ENEYIDA_SORT: Record<CatalogSort, string> = { new: "date", popular: "news_read", rating: "rating" };
+
+/**
+ * URL каталогу з фільтрами (модуль DLE-фільтра eneyida, усе комбінується):
+ * `/f/o.cat=<жанр>/p.cat=<розділ>/r.year=<рік>;<рік>/sort=<date|news_read|rating>/order=desc/`.
+ * Без фільтрів і з типовим сортуванням — звичайний розділ (`/films/`).
+ * `null` — жанр, якого eneyida не має.
+ */
+export function buildEneyidaQueryUrl(baseUrl: string, q: CatalogQuery): string | null {
+  const base = baseUrl.replace(/\/+$/, "");
+  const sort = sortOf(q);
+  const pageSuffix = q.page !== undefined && q.page > 1 ? `page/${q.page}/` : "";
+  let oCat: string | undefined;
+  if (q.genre !== undefined) {
+    if (!Object.hasOwn(GENRE_O_CAT, q.genre)) return null;
+    oCat = GENRE_O_CAT[q.genre];
+  }
+  if (oCat === undefined && q.year === undefined && sort === "new") return `${base}/${ENEYIDA_PATH[q.category]}/${pageSuffix}`;
+  const parts = [`${base}/f`];
+  if (oCat !== undefined) parts.push(`o.cat=${oCat}`);
+  parts.push(`p.cat=${ENEYIDA_P_CAT[q.category]}`);
+  if (q.year !== undefined) parts.push(`r.year=${q.year};${q.year}`);
+  parts.push(`sort=${ENEYIDA_SORT[sort]}/order=desc`);
+  return `${parts.join("/")}/${pageSuffix}`;
 }
 
 export function eneyidaDefaultType(category: string): string {
@@ -408,8 +439,11 @@ export const eneyida: Source = {
     return url.includes("eneyida.");
   },
 
-  catalog(q: CatalogQuery): Promise<MediaCard[]> {
-    return fetchEneyidaCatalog(q.category, q.genre, q.filter, q.page);
+  async catalog(q: CatalogQuery): Promise<MediaCard[]> {
+    const url = buildEneyidaQueryUrl(ENEYIDA_BASE, q);
+    if (url === null) return [];
+    const html = await getText(url, { referer: ENEYIDA_BASE });
+    return parseEneyidaCards(html, ENEYIDA_BASE, eneyidaDefaultType(q.category));
   },
 
   search,
