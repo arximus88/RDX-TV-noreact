@@ -82,6 +82,14 @@
   --wide-h: 236px;
 }
 
+/* Явно, щоб зразок «Жар» у налаштуваннях не успадковував акцент <html>. */
+[data-accent="ember"] {
+  --accent: #ff7a45;
+  --accent-strong: #ff9a6e;
+  --accent-soft: rgba(255, 122, 69, 0.16);
+  --on-accent: #1b0b04;
+}
+
 [data-accent="lagoon"] {
   --accent: #2ec4b6;
   --accent-strong: #5fdccf;
