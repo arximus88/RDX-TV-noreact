@@ -504,6 +504,108 @@ export function aesCbcDecrypt(key: Uint8Array, iv: Uint8Array, ct: Uint8Array): 
   return raw ? pkcs7Unpad(raw) : null;
 }
 
+// ───────────────────────────── SHA-256 ─────────────────────────────
+// Потрібен для proof-of-work Anubis (src/lib/net/anubis.ts). Константи, як і в SHA-512,
+// не зашиваємо таблицею: K — дробові частини кубічних коренів перших 64 простих, H — квадратних.
+
+let K256: Int32Array | null = null;
+let H256: Int32Array | null = null;
+
+function initSha256Constants(): void {
+  if (K256) return;
+  const primes: number[] = [];
+  for (let n = 2; primes.length < 64; n++) if (primes.every((p) => n % p !== 0)) primes.push(n);
+  const frac = (x: number) => ((x - Math.floor(x)) * 0x100000000) | 0;
+  K256 = Int32Array.from(primes, (p) => frac(Math.cbrt(p)));
+  H256 = Int32Array.from(primes.slice(0, 8), (p) => frac(Math.sqrt(p)));
+}
+
+const rotr32 = (x: number, n: number) => (x >>> n) | (x << (32 - n));
+
+function sha256Compress(st: Int32Array, w: Int32Array, data: Uint8Array, off: number): void {
+  const k = K256!;
+  for (let i = 0; i < 16; i++) {
+    const j = off + i * 4;
+    w[i] = (data[j]! << 24) | (data[j + 1]! << 16) | (data[j + 2]! << 8) | data[j + 3]!;
+  }
+  for (let i = 16; i < 64; i++) {
+    const x = w[i - 15]!;
+    const y = w[i - 2]!;
+    const s0 = rotr32(x, 7) ^ rotr32(x, 18) ^ (x >>> 3);
+    const s1 = rotr32(y, 17) ^ rotr32(y, 19) ^ (y >>> 10);
+    w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) | 0;
+  }
+  let a = st[0]!;
+  let b = st[1]!;
+  let c = st[2]!;
+  let d = st[3]!;
+  let e = st[4]!;
+  let f = st[5]!;
+  let g = st[6]!;
+  let h = st[7]!;
+  for (let i = 0; i < 64; i++) {
+    const t1 = (h + (rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25)) + ((e & f) ^ (~e & g)) + k[i]! + w[i]!) | 0;
+    const t2 = ((rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+    h = g;
+    g = f;
+    f = e;
+    e = (d + t1) | 0;
+    d = c;
+    c = b;
+    b = a;
+    a = (t1 + t2) | 0;
+  }
+  st[0] = (st[0]! + a) | 0;
+  st[1] = (st[1]! + b) | 0;
+  st[2] = (st[2]! + c) | 0;
+  st[3] = (st[3]! + d) | 0;
+  st[4] = (st[4]! + e) | 0;
+  st[5] = (st[5]! + f) | 0;
+  st[6] = (st[6]! + g) | 0;
+  st[7] = (st[7]! + h) | 0;
+}
+
+const SHA256_W = new Int32Array(64);
+
+/** SHA-256 одним викликом (повідомлення < 2^53 біт), чиста реалізація. */
+export function sha256(data: Uint8Array): Uint8Array {
+  initSha256Constants();
+  const st = H256!.slice();
+  const full = data.length - (data.length % 64);
+  for (let off = 0; off < full; off += 64) sha256Compress(st, SHA256_W, data, off);
+  const rest = data.length - full;
+  const tail = new Uint8Array(rest + 9 <= 64 ? 64 : 128);
+  tail.set(data.subarray(full));
+  tail[rest] = 0x80;
+  const bitLen = data.length * 8;
+  const hi = Math.floor(bitLen / TWO32);
+  const e = tail.length;
+  tail[e - 8] = hi >>> 24;
+  tail[e - 7] = hi >>> 16;
+  tail[e - 6] = hi >>> 8;
+  tail[e - 5] = hi;
+  tail[e - 4] = bitLen >>> 24;
+  tail[e - 3] = bitLen >>> 16;
+  tail[e - 2] = bitLen >>> 8;
+  tail[e - 1] = bitLen;
+  for (let off = 0; off < e; off += 64) sha256Compress(st, SHA256_W, tail, off);
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 8; i++) {
+    const v = st[i]!;
+    out[i * 4] = v >>> 24;
+    out[i * 4 + 1] = v >>> 16;
+    out[i * 4 + 2] = v >>> 8;
+    out[i * 4 + 3] = v;
+  }
+  return out;
+}
+
+export function toHex(b: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < b.length; i++) s += (b[i]! < 16 ? "0" : "") + b[i]!.toString(16);
+  return s;
+}
+
 // ───────────────────────────── WebCrypto з відкатом ─────────────────────────────
 
 function getSubtle(): SubtleCrypto | null {
@@ -571,4 +673,27 @@ export async function aesCbcDecryptAsync(
     }
   }
   return aesCbcDecrypt(key, iv, ct);
+}
+
+function getDigest(): SubtleCrypto | null {
+  try {
+    const s = globalThis.crypto?.subtle;
+    return s && typeof s.digest === "function" ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+/** SHA-256: `crypto.subtle.digest`, а без нього (ТВ на `file://`) або при помилці — чиста реалізація. */
+export async function sha256Async(data: Uint8Array, impl: CryptoImpl = "auto"): Promise<Uint8Array> {
+  const subtle = impl === "pure" ? null : getDigest();
+  if (impl === "subtle" && !subtle) throw new Error("crypto.subtle недоступний");
+  if (subtle) {
+    try {
+      return new Uint8Array(await subtle.digest("SHA-256", buf(data)));
+    } catch (err) {
+      if (impl === "subtle") throw err;
+    }
+  }
+  return sha256(data);
 }

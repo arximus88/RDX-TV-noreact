@@ -7,7 +7,9 @@
  * - У dev-режимі (браузер на ПК) — через `/__proxy` з vite.config.ts, який обходить CORS
  *   і прокидає `referer` та інші заголовки.
  * - У тестах — підміна через `setHttpTransport`.
+ * - `getText`/`postForm` прозоро проходять захист Anubis (див. anubis.ts).
  */
+import { isAnubisChallenge, solveAnubis } from "./anubis";
 
 export interface HttpOptions {
   method?: "GET" | "POST";
@@ -162,11 +164,31 @@ export function request(url: string, opts: HttpOptions = {}): Promise<HttpRespon
   return transport(url, opts);
 }
 
+/** Скільки разів поспіль розв'язувати Anubis для одного запиту, перш ніж здатися. */
+const ANUBIS_MAX_SOLVES = 2;
+
+/**
+ * Запит із прозорим проходженням Anubis: якщо замість сторінки прийшов виклик — розв'язуємо PoW,
+ * проходимо `pass-challenge` (кука) і повторюємо запит. Кидає HttpError на не-2xx.
+ */
+async function fetchText(url: string, opts: HttpOptions): Promise<string> {
+  for (let solves = 0; ; solves++) {
+    const res = await transport(url, opts);
+    if (isAnubisChallenge(res.text)) {
+      if (solves >= ANUBIS_MAX_SOLVES) throw new HttpError("Anubis: виклик не знімається", res.status, url);
+      if (!(await solveAnubis(res.text, url, transport, opts))) {
+        throw new HttpError("Anubis: не вдалося розв'язати виклик", res.status, url);
+      }
+      continue;
+    }
+    if (!res.ok) throw new HttpError(`HTTP ${res.status}`, res.status, url);
+    return res.text;
+  }
+}
+
 /** GET і текст тіла; кидає HttpError на не-2xx. */
-export async function getText(url: string, opts: HttpOptions = {}): Promise<string> {
-  const res = await transport(url, { ...opts, method: "GET" });
-  if (!res.ok) throw new HttpError(`HTTP ${res.status}`, res.status, url);
-  return res.text;
+export function getText(url: string, opts: HttpOptions = {}): Promise<string> {
+  return fetchText(url, { ...opts, method: "GET" });
 }
 
 /** POST application/x-www-form-urlencoded; кидає HttpError на не-2xx. */
@@ -178,7 +200,7 @@ export async function postForm(
   const body = Object.entries(data)
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
     .join("&");
-  const res = await transport(url, {
+  return fetchText(url, {
     ...opts,
     method: "POST",
     body,
@@ -188,8 +210,6 @@ export async function postForm(
       ...(opts.headers ?? {}),
     },
   });
-  if (!res.ok) throw new HttpError(`HTTP ${res.status}`, res.status, url);
-  return res.text;
 }
 
 export function parseHtml(html: string): Document {
