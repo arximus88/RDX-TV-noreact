@@ -105,6 +105,7 @@
         season: isSeries ? season : 1,
         episode: isSeries ? (ep ?? num(episodes[0]?.episodeId)) : 1,
         startSec,
+        meta: { translators: d.translators, seasons: d.seasons, episodes: d.episodes },
       },
     });
   }

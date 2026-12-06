@@ -20,13 +20,25 @@ export type AspectMode = "fit" | "fill" | "stretch";
 
 export interface Player {
   readonly kind: "avplay" | "html5";
+  /** Швидкості, які цей плеєр справді вміє (1 — завжди є). */
+  readonly speeds: readonly number[];
   load(url: string, startSec?: number): Promise<void>;
   play(): void;
   pause(): void;
   seek(sec: number): void;
   setAspect(mode: AspectMode): void;
+  /** false — плеєр відмовився (швидкість лишилась попередньою). */
+  setSpeed(rate: number): boolean;
   destroy(): void;
 }
+
+/** Швидкості для `<video>`: `playbackRate` приймає будь-яке дробове значення. */
+export const HTML5_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+/**
+ * AVPlay `setSpeed(long)` приймає лише цілі ±2/4/8/16 — це trick play (для HTTP — «повторні seek»),
+ * дробових 0.75/1.25/1.5 немає зовсім. Із прямих швидкостей пропонуємо лише 2×.
+ */
+export const AVPLAY_SPEEDS = [1, 2] as const;
 
 export function hasAvPlay(): boolean {
   return Boolean(window.webapis?.avplay);
@@ -48,9 +60,11 @@ const DISPLAY: Record<AspectMode, string> = {
 
 class AvPlayer implements Player {
   readonly kind = "avplay" as const;
+  readonly speeds = AVPLAY_SPEEDS;
   private seq = 0;
   private duration = 0;
   private aspect: AspectMode = "fit";
+  private speed = 1;
   private readonly onVisibility = () => {
     const av = window.webapis?.avplay;
     if (!av) return;
@@ -98,6 +112,7 @@ class AvPlayer implements Player {
       av.play();
       // seekTo до play() на частині прошивок дає INVALID_STATE.
       if (startSec > 3) av.seekTo(Math.floor(startSec * 1000));
+      if (this.speed !== 1 && !this.applySpeed(this.speed)) this.speed = 1;
       this.ev.state("playing");
     } catch (err) {
       if (alive()) this.fail(`AVPlay: ${String((err as { name?: string })?.name ?? err)}`);
@@ -140,6 +155,20 @@ class AvPlayer implements Player {
       /* ще не відкрито */
     }
   }
+  private applySpeed(rate: number): boolean {
+    if (!Number.isInteger(rate)) return false; // long: 1.5 тихо стало б 1
+    try {
+      this.av.setSpeed(rate);
+      return true;
+    } catch {
+      return false; // NotSupportedError / InvalidValuesError для цього потоку
+    }
+  }
+  setSpeed(rate: number): boolean {
+    if (!this.applySpeed(rate)) return false;
+    this.speed = rate;
+    return true;
+  }
   destroy() {
     this.seq++;
     document.removeEventListener("visibilitychange", this.onVisibility);
@@ -162,6 +191,7 @@ interface HlsLike {
 
 class Html5Player implements Player {
   readonly kind = "html5" as const;
+  readonly speeds = HTML5_SPEEDS;
   private hls: HlsLike | null = null;
   private readonly off: Array<() => void> = [];
 
@@ -231,6 +261,12 @@ class Html5Player implements Player {
   }
   setAspect(mode: AspectMode) {
     this.v.style.objectFit = mode === "fit" ? "contain" : mode === "fill" ? "cover" : "fill";
+  }
+  setSpeed(rate: number): boolean {
+    // defaultPlaybackRate переживає зміну src (load() скидає playbackRate до нього).
+    this.v.defaultPlaybackRate = rate;
+    this.v.playbackRate = rate;
+    return true;
   }
   destroy() {
     this.off.forEach((f) => f());
