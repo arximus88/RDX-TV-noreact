@@ -457,7 +457,7 @@
               </div>
             </section>
           {/if}
-          {#if data && data.qualities.length > 1}
+          {#if data && data.qualities.length}
             <section>
               <h3><Icon name="sparkles" size={24} /> Якість</h3>
               <div class="chips" data-nav-group>
