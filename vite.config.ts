@@ -114,6 +114,7 @@ export default defineConfig({
       },
     },
   },
-  server: { port: 1420, strictPort: true },
+  // `bun run dev --host` — доступ з LAN і Tailscale (MagicDNS-імена *.ts.net).
+  server: { port: 1420, strictPort: true, allowedHosts: [".ts.net"] },
   clearScreen: false,
 });
