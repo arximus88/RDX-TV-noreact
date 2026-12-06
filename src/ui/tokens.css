@@ -1,0 +1,104 @@
+/*
+ * RDX-TV design tokens.
+ * Полотно — 1920×1080 CSS px (так Tizen подає веб-застосунок), тож розміри в px.
+ * Рушій ТВ ≈ Chromium 108: без color-mix(), oklch(), CSS nesting, @container style.
+ */
+
+:root {
+  /* Простір: крок 4 px */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+  --s-9: 96px;
+
+  /* Поля екрана (TV safe area ≈ 5%) */
+  --safe-x: 96px;
+  --safe-y: 54px;
+
+  /* Радіуси */
+  --r-s: 8px;
+  --r-m: 14px;
+  --r-l: 22px;
+  --r-pill: 999px;
+
+  /* Типографіка (читається з 3 м) */
+  --font: "SamsungOne", "Samsung Sans", "TizenSans", "Roboto", system-ui, sans-serif;
+  --t-xs: 18px;
+  --t-s: 21px;
+  --t-m: 24px;
+  --t-l: 30px;
+  --t-xl: 40px;
+  --t-2xl: 56px;
+  --t-hero: 72px;
+  --lh-tight: 1.1;
+  --lh: 1.4;
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-bold: 700;
+
+  /* Кольори: нейтральні */
+  --bg: #0b0d12;
+  --surface-1: #12151d;
+  --surface-2: #1a1e29;
+  --surface-3: #252a38;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --text: #f3efe8;
+  --text-dim: #a9abb6;
+  --text-faint: #6d7181;
+  --scrim: rgba(6, 7, 10, 0.72);
+  --danger: #ff5d6c;
+  --ok: #4fd18b;
+
+  /* Акцент (перевизначається data-accent на <html>) */
+  --accent: #ff7a45;
+  --accent-strong: #ff9a6e;
+  --accent-soft: rgba(255, 122, 69, 0.16);
+  --on-accent: #1b0b04;
+
+  /* Фокус */
+  --focus-width: 4px;
+  --focus-ring: 0 0 0 var(--focus-width) var(--accent);
+  --focus-scale: 1.06;
+
+  /* Рух */
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 320ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Тіні — лише для піднятих шарів, на ТВ дорогі */
+  --shadow-pop: 0 18px 40px rgba(0, 0, 0, 0.55);
+
+  /* Розміри карток */
+  --card-w: 240px;
+  --card-h: 360px;
+  --wide-w: 420px;
+  --wide-h: 236px;
+}
+
+[data-accent="lagoon"] {
+  --accent: #2ec4b6;
+  --accent-strong: #5fdccf;
+  --accent-soft: rgba(46, 196, 182, 0.16);
+  --on-accent: #03201d;
+}
+
+[data-accent="violet"] {
+  --accent: #9d7bff;
+  --accent-strong: #b9a0ff;
+  --accent-soft: rgba(157, 123, 255, 0.16);
+  --on-accent: #12082e;
+}
+
+[data-accent="lime"] {
+  --accent: #b5e550;
+  --accent-strong: #cbf07c;
+  --accent-soft: rgba(181, 229, 80, 0.16);
+  --on-accent: #182303;
+}

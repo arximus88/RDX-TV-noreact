@@ -1,107 +1,53 @@
-# RDX-TV. v2 — Lightweight Smart TV Streaming Client
+# RDX-TV
 
-<p align="center">
-  <img src="assets/banner.jpg" width="100%" alt="RDX-TV Hero Banner" />
-</p>
+Легкий клієнт українських онлайн-кінотек для телевізорів **Samsung Tizen** (ціль — моделі 2024 року, Tizen 8, рушій ≈ Chromium 108).
+Керування лише пультом, відео — апаратним плеєром Samsung AVPlay.
 
-<p align="center">
-  <b>Ultra-lightweight 10-foot Smart TV streaming client for HDRezka (and its mirrors) built specifically for 1–2 GB RAM TVs: Android TV (32-bit & 64-bit), Samsung Tizen (<code>.wgt</code>), and LG webOS (<code>.ipk</code>).</b><br/>
-  Built with <b>Preact</b>, <b>TypeScript</b>, <b>Tailwind CSS</b>, and <b>native hardware video engines</b> (<b>Media3 / ExoPlayer</b>, <b>Samsung AVPlay</b>, <b>LG webOS HLS</b>) — zero Rust/Tauri overhead, zero Cloudflare relays.<br/>
-  <sub>Based on the <a href="https://github.com/thecapibara/RDX">RDX</a> desktop client. Legacy Rust/Tauri v1 is archived in the <code>legacy-rdxtv</code> branch.</sub>
-</p>
+Форк [thecapibara/RDX-TV](https://github.com/thecapibara/RDX-TV), переписаний на **Svelte 5** з власною дизайн-системою.
+Джерела контенту перенесено з батьківського проєкту [thecapibara/UDX](https://github.com/thecapibara/UDX): UASerials, UAFix, Eneyida, AniTube.
 
----
+## Розробка
 
-> [!IMPORTANT]
-> **🇺🇦 Interface Language Note:**
-> The application interface (menus, OSD controls, TV keyboard, and settings) is **in Ukrainian** (`Українська`), with built-in prioritization and `🇺🇦` badge highlighting for Ukrainian voiceover studios.
+Потрібен лише [bun](https://bun.sh).
 
----
-
-## ⚡ Why v2? (1–2 GB RAM TV Architecture)
-
-| Platform | Native Shell | Hardware Video Engine | Networking & DoH |
-| :--- | :--- | :--- | :--- |
-| **Android TV (32-bit `armeabi-v7a` & 64-bit `arm64-v8a`)** | Lightweight Kotlin (`android-tv/`) | **Media3 / ExoPlayer** (16 MB buffer cap, `LoudnessEnhancer`) | **OkHttp** + **DoH (`1.1.1.1`)** + `CookieJar` |
-| **Samsung Tizen (`.wgt`)** | Packaged Tizen Web App (`tizen/`) | **Samsung `webapis.avplay`** (with `suspend`/`restore`) | Direct mirror fetch (`<access origin="*">`) + mirror auto-failover |
-| **LG webOS (`.ipk`)** | webOS App + local Node.js service (`webos/`) | Native `<video>` HLS pipeline | Local **`webos-service`** + **DoH (`1.1.1.1` / `8.8.8.8`)** + `CookieJar` |
-
-- **5.5× smaller JS bundle** than v1 (`~67 KB` gzip main JS, `hls.js` lazy-loaded only as a web fallback).
-- **100% local on the TV** — no Cloudflare Workers or external relays required.
-
----
-
-## ✨ Key Features
-
-- **10-Foot Smart TV / Cinema UI (60 FPS GPU-CSS)**:
-  - True OLED (`#000000`) & Obsidian (`#09090b`) themes, 5 accent palettes, and **OLED Care** mode (82% soft white UI text to prevent OLED halation & burn-in).
-  - Crisp `w1280` TMDB Hero carousel, **"Continue Watching"** (`Продовжити перегляд`), 10-foot genre modal grid, and Apple TV / Disney+ style release details.
-- **TV Remote First Navigation & Built-in TV Keyboard**:
-  - Full spatial D-pad navigation (`useTvNavigation` + LIFO `useTvBack`) across cards, filters, settings, player OSD, and modals — including Android TV `Back`, Samsung Tizen `Return` (`10009`), and LG webOS `Back` (`461`).
-  - Built-in **UA / EN On-Screen TV Keyboard** inside Search.
-- **Native TV Audio Feedback**:
-  - Native Android `SoundPool` (`startup.mp3`, `hovercard.mp3`, `opencard.mp3`, `buttonclick.mp3`) and preloaded Web Audio buffers + oscillator fallback on Tizen/webOS.
-- **Unified TV Player OSD**:
-  - Works seamlessly over **ExoPlayer**, **Samsung AVPlay**, **webOS Native HLS**, and **HLS.js** fallback.
-  - Quality selector (`1080p Ultra / 2K / 4K` with `👑` badge), Ukrainian voiceover switcher (`🇺🇦`), seasons & episodes drawer, 15s auto-next countdown, aspect ratio zoom (`Авто / Заповнити / 16:9`), subtitles + sizing, playback speed, sleep timer, Android native audio boost (`100%–200%`), and stream stats HUD (`I`).
-
----
-
-## 📸 Скріншоти / Screenshots
-
-<p align="center">
-  <b>10-foot картка релізу (Apple TV / Disney+ стиль, D-pad фокус, вибір озвучки та серій)</b><br/>
-  <img src="assets/screenshots/details.jpg" width="100%" alt="RDX-TV Release Details Screen" />
-</p>
-
----
-
-## 🎮 TV Remote Controls
-
-| Remote Button | Action |
-| :--- | :--- |
-| `D-Pad (↑ ↓ ← →)` | Navigate UI / Seek **±10s** in player |
-| `OK / Enter` | Select / Open / Play–Pause |
-| `Return / Back` | Close modal / Exit player / Double-Back to exit app |
-| `Play / Pause / FF / RW` | Native TV media remote playback controls |
-
----
-
-## 🛠 Development & Build
-
-### Local Browser Development (with built-in dev-only DoH proxy)
 ```bash
-npm install
-npm run dev
-# Opens at http://localhost:1420
+bun install
+bun run dev        # http://localhost:1420 — у браузері, з dev-проксі для обходу CORS
+bun test           # парсери джерел на збережених сторінках
+RDX_LIVE=1 bun test  # плюс живі запити до сайтів
+bun run check      # svelte-check
+bun run build      # dist/ для телевізора
 ```
 
-### Android TV (32-bit `armeabi-v7a` & 64-bit `arm64-v8a` APKs)
-```bash
-npm run build:android-assets
-cd android-tv && gradle assembleRelease
+У браузері: стрілки — навігація, Enter — OK, Esc — «Назад», пробіл — пауза.
+
+## Встановлення на телевізор
+
+Підпис і встановлення виконує машина з Tizen Studio (у нас — Windows по ssh), на якій уже є Samsung-сертифікат під телевізор.
+
+1. На ТВ: «Застосунки» → на пульті `1 2 3 4 5` → Developer Mode **On**, Host PC IP — адреса машини з SDK → перезавантажити ТВ.
+2. `cp .env.example .env.local` і заповнити адреси, ssh-хост, профіль сертифіката.
+3. `bun run tv:package` — збирає й підписує `RDX-TV.wgt`.
+   `bun run tv:deploy` — те саме плюс `sdb connect`, встановлення й запуск.
+
+## Структура
+
+```
+src/
+  App.svelte            оболонка: бічне меню, вкладки, оверлеї, «Назад»
+  screens/              Home, Category, Search, Bookmarks, Settings, Details, Player
+  ui/                   дизайн-система: tokens.css, base.css, компоненти, інлайн-іконки
+  lib/
+    sources/            джерела (порт із UDX), dedup, агрегатор index.ts
+    platform/           Tizen: клавіші пульта, AVPlay/<video>, звуки
+    nav/                просторова навігація пультом
+    store/              історія, закладки, налаштування (localStorage)
+    net/http.ts         fetch на ТВ / dev-проксі в браузері
+tizen/config.xml        маніфест .wgt
+scripts/tv.ts           пакування, підпис і встановлення через SDK-хост
+tests/                  bun test + фікстури сторінок
 ```
 
-### Samsung Tizen (`.wgt`)
-```bash
-npm run build:tizen
-# Package with Tizen Studio CLI:
-# tizen package -t wgt -s <certificate_profile> -- dist-tizen
-```
+## Ліцензія
 
-### LG webOS (`.ipk` with local DoH service)
-```bash
-npm run build:webos
-ares-package --no-minify dist-webos webos/service -o artifacts/
-```
-
----
-
-## 📄 License
-
-**GNU General Public License v3.0 only** (`GPL-3.0-only`). See [`LICENSE`](LICENSE).
-
----
-
-## ⚠️ Disclaimer
-**RDX-TV** is an unofficial, open-source third-party client for **HDRezka** developed strictly for educational and personal use. It is not affiliated with or endorsed by HDRezka. This application does **not** host, store, archive, or distribute any copyrighted media files on its own servers — all metadata and video streams are fetched directly from publicly accessible HDRezka mirrors configured by the user.
+GPL-3.0-only, див. [LICENSE](LICENSE). Іконки — [Lucide](https://lucide.dev) (ISC).

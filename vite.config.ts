@@ -1,191 +1,70 @@
 import { defineConfig, type Plugin } from "vite";
-import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/postcss";
-import cascadeLayers from "@csstools/postcss-cascade-layers";
-import postcssPresetEnv from "postcss-preset-env";
-import http from "node:http";
-import https from "node:https";
-import zlib from "node:zlib";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import pkg from "./package.json" with { type: "json" };
 
 /**
- * Dev-only local HTTP proxy with DoH (1.1.1.1) & CookieJar so developers can test
- * RDX-TV v2 directly in a desktop browser at http://localhost:1420 without CORS blocks.
- * Never included in production builds (APK / WGT / IPK).
+ * Dev-only CORS-проксі: `/__proxy?url=<target>`.
+ * Заголовки для цілі приходять JSON-ом у `x-rdx-headers` (Referer, X-Requested-With, Content-Type…).
+ * Тримає простий cookie jar на хост, щоб сесійні куки сайтів жили між запитами.
+ * У production-збірку не потрапляє (`apply: "serve"`).
  */
-function rdxDevProxyPlugin(): Plugin {
-  const dohCache = new Map<string, { ip: string; exp: number }>();
-  const cookieJar = new Map<string, Map<string, string>>();
+function devProxy(): Plugin {
   const UA =
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-
-  const resolveDoh = (hostname: string): Promise<string | null> => {
-    const c = dohCache.get(hostname);
-    if (c && c.exp > Date.now()) return Promise.resolve(c.ip);
-    return new Promise((resolve) => {
-      const req = https.get(
-        `https://1.1.1.1/dns-query?name=${encodeURIComponent(hostname)}&type=A`,
-        { headers: { Accept: "application/dns-json" }, timeout: 3000 },
-        (res) => {
-          let raw = "";
-          res.on("data", (chunk) => (raw += chunk));
-          res.on("end", () => {
-            try {
-              const data = JSON.parse(raw) as { Answer?: Array<{ type: number; data?: string }> };
-              const ans = data.Answer?.find((a) => a.type === 1 && a.data);
-              if (ans?.data) {
-                dohCache.set(hostname, { ip: ans.data, exp: Date.now() + 10 * 60_000 });
-                return resolve(ans.data);
-              }
-            } catch {}
-            resolve(null);
-          });
-        }
-      );
-      req.on("error", () => resolve(null));
-      req.on("timeout", () => {
-        req.destroy();
-        resolve(null);
-      });
-    });
-  };
-
-  const fetchTarget = async (
-    targetUrl: string,
-    method: string,
-    headers: Record<string, string>,
-    body: Buffer | undefined,
-    redirectsLeft = 4
-  ): Promise<{ status: number; contentType: string; data: Buffer; dohBypass: boolean }> => {
-    const u = new URL(targetUrl);
-    const isHttps = u.protocol === "https:";
-    const dohIp = await resolveDoh(u.hostname);
-
-    const jar = cookieJar.get(u.hostname);
-    const cookieHeader = jar
-      ? Array.from(jar.entries())
-          .map(([k, v]) => `${k}=${v}`)
-          .join("; ")
-      : "";
-
-    const reqHeaders: Record<string, string> = {
-      "User-Agent": UA,
-      "Accept-Encoding": "gzip, deflate",
-      Referer: `${u.origin}/`,
-      ...headers,
-    };
-    if (cookieHeader && !reqHeaders.Cookie) reqHeaders.Cookie = cookieHeader;
-    if (body && body.length > 0) reqHeaders["Content-Length"] = String(body.length);
-
-    return new Promise((resolve, reject) => {
-      const mod = isHttps ? https : http;
-      const req = mod.request(
-        {
-          hostname: u.hostname,
-          port: u.port || (isHttps ? 443 : 80),
-          path: `${u.pathname}${u.search}`,
-          method,
-          headers: reqHeaders,
-          timeout: 12_000,
-          ...(dohIp
-            ? {
-                lookup: (_h, opts, cb) => {
-                  if (opts && typeof opts === "object" && opts.all) {
-                    (cb as unknown as (e: null, a: Array<{ address: string; family: number }>) => void)(
-                      null,
-                      [{ address: dohIp, family: 4 }]
-                    );
-                  } else {
-                    cb(null, dohIp, 4);
-                  }
-                },
-                servername: u.hostname,
-              }
-            : {}),
-        },
-        (res) => {
-          const setCookies = res.headers["set-cookie"];
-          if (Array.isArray(setCookies)) {
-            let map = cookieJar.get(u.hostname);
-            if (!map) {
-              map = new Map();
-              cookieJar.set(u.hostname, map);
-            }
-            for (const line of setCookies) {
-              const pair = line.split(";")[0];
-              const eq = pair.indexOf("=");
-              if (eq > 0) map.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
-            }
-          }
-
-          if (
-            res.statusCode &&
-            res.statusCode >= 300 &&
-            res.statusCode < 400 &&
-            res.headers.location &&
-            redirectsLeft > 0
-          ) {
-            const nextUrl = new URL(res.headers.location, targetUrl).toString();
-            res.resume();
-            fetchTarget(nextUrl, "GET", {}, undefined, redirectsLeft - 1)
-              .then(resolve)
-              .catch(reject);
-            return;
-          }
-
-          const chunks: Buffer[] = [];
-          const enc = String(res.headers["content-encoding"] || "").toLowerCase();
-          let stream: NodeJS.ReadableStream = res;
-          if (enc === "gzip") stream = res.pipe(zlib.createGunzip());
-          else if (enc === "deflate") stream = res.pipe(zlib.createInflate());
-
-          stream.on("data", (d: Buffer) => chunks.push(Buffer.isBuffer(d) ? d : Buffer.from(d)));
-          stream.on("end", () => {
-            resolve({
-              status: res.statusCode || 200,
-              contentType: String(res.headers["content-type"] || "text/html; charset=utf-8"),
-              data: Buffer.concat(chunks),
-              dohBypass: Boolean(dohIp),
-            });
-          });
-          stream.on("error", reject);
-        }
-      );
-      req.on("timeout", () => req.destroy(new Error("Timeout")));
-      req.on("error", reject);
-      if (body && body.length > 0) req.write(body);
-      req.end();
-    });
-  };
+    "Mozilla/5.0 (SMART-TV; LINUX; Tizen 8.0) AppleWebKit/537.36 (KHTML, like Gecko) 108.0.5359.1/8.0 TV Safari/537.36";
+  const jar = new Map<string, Map<string, string>>();
 
   return {
     name: "rdx-dev-proxy",
     apply: "serve",
     configureServer(server) {
-      server.middlewares.use("/__rdx_dev_proxy", (req, res) => {
-        const parsed = new URL(req.url || "/", "http://localhost");
-        const targetUrl = parsed.searchParams.get("url");
-        if (!targetUrl) {
+      server.middlewares.use("/__proxy", (req, res) => {
+        const target = new URL(req.url ?? "/", "http://x").searchParams.get("url");
+        if (!target) {
           res.statusCode = 400;
-          res.end("Missing url");
+          res.end("missing url");
           return;
         }
-        const bodyChunks: Buffer[] = [];
-        req.on("data", (c: Buffer) => bodyChunks.push(c));
+        const chunks: Buffer[] = [];
+        req.on("data", (c: Buffer) => chunks.push(c));
         req.on("end", async () => {
           try {
-            const body = bodyChunks.length > 0 ? Buffer.concat(bodyChunks) : undefined;
-            const fwdHeaders: Record<string, string> = {};
-            if (req.headers["content-type"]) {
-              fwdHeaders["Content-Type"] = String(req.headers["content-type"]);
+            const host = new URL(target).hostname;
+            const extra = JSON.parse(String(req.headers["x-rdx-headers"] ?? "{}")) as Record<string, string>;
+            const cookies = jar.get(host);
+            const headers: Record<string, string> = { "User-Agent": UA, ...extra };
+            if (cookies?.size && !headers.Cookie) {
+              headers.Cookie = [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");
             }
-            if (req.headers["x-requested-with"]) {
-              fwdHeaders["X-Requested-With"] = String(req.headers["x-requested-with"]);
+            const body = chunks.length ? Buffer.concat(chunks) : undefined;
+            const upstream = await fetch(target, { method: req.method, headers, body, redirect: "follow" });
+            for (const line of upstream.headers.getSetCookie?.() ?? []) {
+              const pair = line.split(";")[0];
+              const eq = pair.indexOf("=");
+              if (eq <= 0) continue;
+              const map = jar.get(host) ?? new Map<string, string>();
+              map.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+              jar.set(host, map);
             }
-            const out = await fetchTarget(targetUrl, req.method || "GET", fwdHeaders, body);
-            res.statusCode = out.status;
-            res.setHeader("Content-Type", out.contentType);
-            res.setHeader("X-RDX-DoH", out.dohBypass ? "1" : "0");
-            res.end(out.data);
+            const type = upstream.headers.get("content-type") ?? "text/plain";
+            res.statusCode = upstream.status;
+            res.setHeader("content-type", type);
+            res.setHeader("x-rdx-final-url", upstream.url);
+            if (/mpegurl/i.test(type) || /\.m3u8(\?|$)/i.test(upstream.url)) {
+              // hls.js рахує відносні шляхи від адреси проксі — робимо їх абсолютними.
+              const abs = (u: string) => new URL(u, upstream.url).toString();
+              const text = (await upstream.text())
+                .split("\n")
+                .map((line) => {
+                  const t = line.trim();
+                  if (!t) return line;
+                  if (t.startsWith("#")) return line.replace(/URI="([^"]+)"/g, (_m, u: string) => `URI="${abs(u)}"`);
+                  return abs(t);
+                })
+                .join("\n");
+              res.end(text);
+              return;
+            }
+            res.end(Buffer.from(await upstream.arrayBuffer()));
           } catch (err) {
             res.statusCode = 502;
             res.end(err instanceof Error ? err.message : String(err));
@@ -196,77 +75,45 @@ function rdxDevProxyPlugin(): Plugin {
   };
 }
 
-const isClassicFileTarget = process.env.RDX_CLASSIC_IIFE === "1";
-
 /**
- * Samsung Tizen (.wgt) and LG webOS (.ipk) load index.html over `file://`,
- * where Chromium blocks `<script type="module" crossorigin>` due to CORS (`Origin: null`).
- * For classic TV targets, emit a single IIFE script with `<script defer>` and no `crossorigin`.
+ * Tizen відкриває index.html через file://, де Chromium блокує `<script type="module">`.
+ * Тому production-збірка — один IIFE-скрипт із `defer`, без `crossorigin`,
+ * плюс підключення Samsung WebAPIs (`webapis.avplay`), без якого AVPlay недоступний.
  */
-function classicTvHtmlPlugin(): Plugin {
+function tizenHtml(): Plugin {
   return {
-    name: "rdx-classic-tv-html",
+    name: "rdx-tizen-html",
     apply: "build",
     enforce: "post",
     transformIndexHtml(html) {
-      if (!isClassicFileTarget) return html;
       return html
-        .replace(/<script\s+type="module"\s+crossorigin\s+/g, "<script defer ")
-        .replace(/<script\s+type="module"\s+/g, "<script defer ")
-        .replace(/\s+crossorigin(?=[>\s])/g, "");
+        .replace(/<script type="module" crossorigin /g, "<script defer ")
+        .replace(/<script type="module" /g, "<script defer ")
+        .replace(/ crossorigin(?=[ >])/g, "")
+        .replace("<!--WEBAPIS-->", '<script src="$WEBAPIS/webapis/webapis.js"></script>');
     },
   };
 }
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), rdxDevProxyPlugin(), classicTvHtmlPlugin()],
-  resolve: {
-    alias: {
-      react: "preact/compat",
-      "react-dom/test-utils": "preact/test-utils",
-      "react-dom/client": "preact/compat/client",
-      "react-dom": "preact/compat",
-      "react/jsx-runtime": "preact/jsx-runtime",
-      "react/jsx-dev-runtime": "preact/jsx-dev-runtime",
-    },
-  },
-  css: {
-    postcss: {
-      plugins: [
-        tailwindcss(),
-        cascadeLayers(),
-        postcssPresetEnv({
-          browsers: "chrome >= 70",
-          stage: 2,
-          features: {
-            "cascade-layers": false,
-          },
-        }),
-      ],
-    },
-  },
+  plugins: [svelte(), devProxy(), tizenHtml()],
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
-    target: "chrome70",
-    cssTarget: "chrome70",
-    minify: "esbuild",
-    ...(isClassicFileTarget
-      ? {
-          cssCodeSplit: false,
-          rollupOptions: {
-            output: {
-              format: "iife",
-              inlineDynamicImports: true,
-              entryFileNames: "assets/rdx-tv.js",
-              assetFileNames: "assets/[name].[ext]",
-            },
-          },
-        }
-      : {}),
+    // Samsung 2024 (Tizen 8.0) ≈ Chromium 108.
+    target: "chrome108",
+    cssTarget: "chrome108",
+    modulePreload: false,
+    assetsInlineLimit: 0,
+    cssCodeSplit: false,
+    rollupOptions: {
+      output: {
+        format: "iife",
+        entryFileNames: "assets/app.js",
+        assetFileNames: "assets/[name][extname]",
+      },
+    },
   },
+  server: { port: 1420, strictPort: true },
   clearScreen: false,
-  server: {
-    port: 1420,
-    strictPort: true,
-  },
 });
