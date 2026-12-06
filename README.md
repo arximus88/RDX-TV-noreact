@@ -1,11 +1,14 @@
 # RDX-TV
 
-Легкий клієнт українських онлайн-кінотек для телевізорів **Samsung Tizen** (ціль — моделі 2024 року, Tizen 8, рушій ≈ Chromium 108).
+Легкий клієнт українських онлайн-кінотек для телевізорів **Samsung Tizen** (ціль — моделі 2024 року, Tizen 8–9, рушій ≈ Chromium 108+).
 Керування лише пультом, відео — апаратним плеєром Samsung AVPlay.
 
-Форк [thecapibara/RDX-TV](https://github.com/thecapibara/RDX-TV), переписаний на **Svelte 5** з власною дизайн-системою.
-Джерела контенту перенесено з батьківського проєкту [thecapibara/UDX](https://github.com/thecapibara/UDX): UASerials, UAFix, Eneyida, AniTube;
-власне джерело — UAKino.
+Незалежний клієнт на основі [thecapibara/RDX-TV](https://github.com/thecapibara/RDX-TV) і [thecapibara/UDX](https://github.com/thecapibara/UDX),
+переписаний на **Svelte 5** з власною дизайн-системою, лише під Tizen і лише з bun.
+Обидва оригінали заархівовано: їхній розвиток тепер у монорепо [thecapibara/KFDX](https://github.com/thecapibara/KFDX)
+(там і UDX-TV — ТВ-клієнт тих самих джерел на Preact/Tailwind). Звідти точково переносимо корисне (GPL-3.0).
+
+Джерела: UASerials, UAFix, Eneyida, AniTube (перенесено з UDX) і UAKino (власне).
 
 ## Розробка
 
