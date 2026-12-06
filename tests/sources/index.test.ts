@@ -47,8 +47,15 @@ describe("details() — пошук альтернатив без altUrls", () =>
     [ENEYIDA_URL]: () => fx("eneyida/series.html"),
     "https://hdvbua.pro/embd/1754": () => fx("eneyida/series-embed.html"),
     [`https://uafix.net/index.php?do=search&subaction=search&story=${encodeURIComponent("Король Талси")}`]: uafixSearch,
+    // Пошук знаходить і сам тайтл: dedup пошуку зводить uafix в altUrls картки eneyida.
+    "https://eneyida.tv/index.php?do=search": `
+      <article class="short related_item"><div class="short_in">
+        <a class="short_img img_box" href="${ENEYIDA_URL}"><img data-src="/uploads/posts/2022-11/tulsa-king-2022.jpg">
+          <div class="metaBottom">4 сезон 9 серія</div></a>
+        <a class="short_title" href="${ENEYIDA_URL}">Король Талси</a>
+        <div class="short_subtitle"><a href="#">2022</a> &bull; Tulsa King</div>
+      </div></article>`,
     // Інші джерела нічого не знаходять (порожня сторінка, а не 404 — без шуму в лозі).
-    "https://eneyida.tv/index.php?do=search": "",
     "https://anitube.in.ua/index.php?do=search": "",
     [`https://uaserials.com/index.php?do=search&subaction=search&story=${encodeURIComponent("Король Талси")}`]: "",
     [UAFIX_URL]: () => fx("uafix/series.html"),

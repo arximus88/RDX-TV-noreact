@@ -157,8 +157,11 @@ async function discoverAlts(d: MediaDetails, exclude: string[]): Promise<string[
     altUrls: [],
     source: sourceFor(d.url)?.id ?? "uaserials",
   };
-  const matched = pool.length ? deduplicateCards([synthetic, ...pool]).find((c) => c.url === d.url) : undefined;
-  const found = (matched?.altUrls ?? []).filter((u) => u && u !== d.url);
+  // Пошук уже зведений dedup-ом: якщо наш тайтл у ньому є, альтернативи вже в його altUrls
+  // (повторний dedup їх би загубив — картка з тим самим URL відкидається як дубль).
+  const own = pool.find((c) => c.url === d.url || c.altUrls.includes(d.url));
+  const matched = own ?? (pool.length ? deduplicateCards([synthetic, ...pool]).find((c) => c.url === d.url) : undefined);
+  const found = [...new Set([matched?.url ?? "", ...(matched?.altUrls ?? [])])].filter((u) => u && u !== d.url);
   // Порожній результат кешуємо лише коли пошук щось повернув (інакше це могла бути мережа).
   if (pool.length) altsByUrl.set(d.url, found);
   return found.filter((u) => !exclude.includes(u));
