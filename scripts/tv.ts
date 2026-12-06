@@ -72,15 +72,24 @@ console.log(`✓ ${WGT} (${(Bun.file(WGT).size / 1024).toFixed(0)} КБ)`);
 if (mode === "deploy") {
   const ip = env("RDX_TV_IP");
   const serial = `${ip}:26101`;
-  console.log(`› sdb connect ${ip}`);
-  const conn = await remote(`"${sdb}" connect ${ip}`);
-  console.log(conn);
-  if (/fail|error|unable/i.test(conn)) {
-    throw new Error("ТВ не підключився: увімкніть Developer Mode і вкажіть Host PC IP машини з SDK, потім перезавантажте ТВ.");
+  // sdb-сервер на Windows живе лише в межах однієї ssh-сесії, тож connect/install/run — одним викликом.
+  console.log(`› sdb connect ${ip} → tizen install → запуск`);
+  let out: string;
+  try {
+    out = await remote(
+      `"${sdb}" connect ${ip} && "${tizen}" install -n ${WGT} -s ${serial} -- "${remoteDir}\\app" && "${tizen}" run -p ${APP_ID} -s ${serial}`,
+    );
+  } catch (e) {
+    const msg = String(e instanceof Error ? e.message : e);
+    if (/expired/i.test(msg)) {
+      throw new Error(`Сертифікат профілю ${profile} прострочений — перевипустіть його в Certificate Manager на ${host}.\n${msg}`);
+    }
+    if (/no connected target|unable to connect|failed to connect/i.test(msg)) {
+      throw new Error(`ТВ не підключився: Developer Mode, Host PC IP машини ${host}, перезавантаження ТВ.\n${msg}`);
+    }
+    throw e;
   }
-  console.log("› tizen install");
-  console.log(await remote(`"${tizen}" install -n ${WGT} -s ${serial} -- "${remoteDir}\\app"`));
-  console.log("› запуск");
-  console.log(await remote(`"${tizen}" run -p ${APP_ID} -s ${serial}`));
+  console.log(out);
+  if (/install failed|Failed to install/i.test(out)) throw new Error("Встановлення не вдалося (див. лог вище).");
   console.log("✓ встановлено й запущено");
 }
