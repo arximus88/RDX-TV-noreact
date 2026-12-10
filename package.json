@@ -11,7 +11,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "bun test",
     "tv:package": "bun scripts/tv.ts package",
-    "tv:deploy": "bun scripts/tv.ts deploy"
+    "tv:deploy": "bun scripts/tv.ts deploy",
+    "smoke": "bun scripts/smoke.ts"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^21.0.4",

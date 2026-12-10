@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { initTvProxy, proxyInfo } from "../lib/net/http";
   import { SOURCES } from "../lib/sources";
   import { library, type Accent } from "../lib/store/library.svelte";
   import Button from "../ui/Button.svelte";
@@ -20,6 +21,15 @@
   }
 
   let confirmClear = $state(false);
+
+  let proxy = $state({ ...proxyInfo });
+  let proxyBusy = $state(false);
+  async function retryProxy() {
+    proxyBusy = true;
+    await initTvProxy();
+    proxy = { ...proxyInfo };
+    proxyBusy = false;
+  }
 </script>
 
 <Screen title="Налаштування">
@@ -69,6 +79,21 @@
       </div>
     </section>
 
+    {#if proxy.state !== "n/a"}
+      <section>
+        <h2>Діагностика</h2>
+        <p class="status" class:ok={proxy.state === "on"}>
+          Локальний проксі: {proxy.state === "on" ? "працює" : "не працює — UAFLIX і AniTube можуть не відтворюватися"}
+        </p>
+        {#if proxy.state === "down" && proxy.error}<p class="err">{proxy.error}</p>{/if}
+        {#if proxy.state === "down"}
+          <div class="row">
+            <Button icon="history" disabled={proxyBusy} onclick={retryProxy}>{proxyBusy ? "Запускаю…" : "Запустити ще раз"}</Button>
+          </div>
+        {/if}
+      </section>
+    {/if}
+
     <section class="about">
       <h2>Про застосунок</h2>
       <p>RDX-TV {__APP_VERSION__} · GPL-3.0 · на основі thecapibara/RDX-TV і UDX (нині KFDX)</p>
@@ -116,7 +141,14 @@
     background: var(--accent);
     vertical-align: -3px;
   }
-  .about p {
+  .about p,
+  .err {
     color: var(--text-dim);
+  }
+  .status {
+    color: var(--danger);
+  }
+  .status.ok {
+    color: var(--ok);
   }
 </style>

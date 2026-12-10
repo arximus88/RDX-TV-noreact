@@ -525,7 +525,13 @@ async function resolveEpisodePage(epUrl: string, tabIdx: number): Promise<Stream
   if (target === undefined) throw new Error("На сторінці серії відсутній відеоплеєр");
   const pHtml = await fetchHtml(target, epUrl);
   const stream = parsePlayerjsHtml(pHtml, "uafix", "Українська")?.defaultStream;
-  if (!stream) throw new Error("Не вдалося розпарсити потік плеєра");
+  if (!stream) {
+    // zetvideo без Referer відповідає 200 зі сторінкою nginx «404 Not Found».
+    if (/404 Not Found/i.test(pHtml)) {
+      throw new Error("Плеєр UAFLIX не віддав відео: потрібен локальний проксі (див. Налаштування → Діагностика)");
+    }
+    throw new Error("Не вдалося розпарсити потік плеєра");
+  }
   return stream;
 }
 

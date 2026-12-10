@@ -110,6 +110,9 @@ let transport: HttpTransport = import.meta.env?.DEV ? devProxyTransport : direct
 
 const TV_PROXY = "http://127.0.0.1:8790";
 
+/** Стан локального проксі ТВ — для діагностики в налаштуваннях. */
+export const proxyInfo: { state: "n/a" | "on" | "down"; error: string } = { state: "n/a", error: "" };
+
 async function proxyAlive(): Promise<boolean> {
   try {
     const res = await withTimeout(`${TV_PROXY}/health`, {}, 700);
@@ -128,10 +131,12 @@ function launchService(): Promise<void> {
     try {
       app.launchAppControl(new Ctl("http://tizen.org/appcontrol/operation/service"), id, resolve, (e) => {
         console.warn("[http] сервіс-проксі не запустився:", e.message);
+        proxyInfo.error = e.message;
         resolve();
       });
     } catch (e) {
       console.warn("[http] launchAppControl:", e);
+      proxyInfo.error = String(e);
       resolve();
     }
   });
@@ -152,6 +157,9 @@ export async function initTvProxy(): Promise<boolean> {
     }
   }
   if (alive) transport = proxyTransport(TV_PROXY);
+  proxyInfo.state = alive ? "on" : "down";
+  if (alive) proxyInfo.error = "";
+  else if (!proxyInfo.error) proxyInfo.error = "сервіс запущено, але він не відповідає на 127.0.0.1:8790";
   return alive;
 }
 
